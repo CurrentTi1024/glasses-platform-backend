@@ -1,13 +1,16 @@
-"""Real local HTTP contract + SQLite state/authorization tests."""
+"""Real local HTTP contract + PostgreSQL/MinIO state/authorization tests."""
 from concurrent.futures import ThreadPoolExecutor
 import tempfile
 import json
+import io
+import urllib.request
+from PIL import Image
 import shutil
 import subprocess
 from pathlib import Path
 import unittest
 
-from test_phase_one import FixtureServer, MINE, CATALOG, LAUNCH, BOOTSTRAP, wait_for, env_for, DOTNET, DLL, ROOT
+from test_phase_one import FixtureServer, MINE, CATALOG, LAUNCH, BOOTSTRAP, wait_for, env_for, ROOT
 
 CONTEXT = "/api/admin/v1/context"
 PREFIX = "/api/admin-app/v1/"
@@ -18,8 +21,8 @@ APP = {"appId": "knowledge", "appName": "企業知識庫", "entryUrl": "https://
 
 
 class AdminTests(unittest.TestCase):
-    def start(self, config=None):
-        server = FixtureServer({"AdminEnabled": True, "SeedKnowledge": False} | (config or {}))
+    def start(self, config=None, shared=None):
+        server = FixtureServer({"AdminEnabled": True, "SeedKnowledge": False} | (config or {}),shared=shared)
         self.addCleanup(server.close)
         return server
 
@@ -35,6 +38,10 @@ class AdminTests(unittest.TestCase):
         self.assertIsNone(answer[1]["data"])
         self.assertTrue(answer[1]["message"])
 
+    def assertSameRecord(self,a,b):
+        self.assertEqual({k:v for k,v in a.items() if k!="iconUrl"},
+                         {k:v for k,v in b.items() if k!="iconUrl"})
+
     def create(self, s, app=APP):
         return self.success(s.call(CREATE, app))
 
@@ -43,7 +50,7 @@ class AdminTests(unittest.TestCase):
 
     @staticmethod
     def edit(row, **changes):
-        return {k: row[k] for k in ("appId", "appName", "iconUrl", "entryUrl", "minBridgeVersion", "requiredCapabilities")} | {"expectedRevision": row["revision"]} | changes
+        return {k: row[k] for k in ("appId", "appName", "entryUrl", "minBridgeVersion", "requiredCapabilities")} | {"expectedRevision": row["revision"]} | changes
 
     @staticmethod
     def status(row, value):
@@ -58,13 +65,15 @@ class AdminTests(unittest.TestCase):
         self.assertEqual([], self.success(s.call(CATALOG, BASE_VERSION, native))["apps"])
         self.assertEqual([], self.success(s.call(MINE, {}, native))["apps"])
         row = self.create(s)
-        self.assertEqual(("DRAFT", 1, True), (row["status"], row["revision"], row["hasApprovedAudience"]))
+        self.assertEqual(("DRAFT", 1, False), (row["status"], row["revision"], row["hasApprovedAudience"]))
         self.assertEqual(context["defaultIconUrl"], row["iconUrl"])
         self.assertEqual([], self.success(s.call(MINE, {}, native))["apps"])
-        self.assertEqual(row, self.detail(s))
+        self.assertSameRecord(row, self.detail(s))
         self.assertEqual([row], self.success(s.call(LIST, {}))["items"])
+        s.grant()
+        row = self.success(s.upload(row))
         row = self.success(s.call(STATUS, self.status(row, "PUBLISHED")))
-        self.assertEqual(("PUBLISHED", 2), (row["status"], row["revision"]))
+        self.assertEqual(("PUBLISHED", 3), (row["status"], row["revision"]))
         self.assertEqual("knowledge", self.success(s.call(CATALOG, BASE_VERSION, native))["apps"][0]["appId"])
         self.assertEqual("knowledge", self.success(s.call(MINE, {}, native))["apps"][0]["appId"])
         self.assertEqual(["knowledge"], self.success(s.call(BOOTSTRAP, BASE_VERSION, native))["enabledAppIds"])
@@ -72,24 +81,26 @@ class AdminTests(unittest.TestCase):
         self.assertEqual(row["entryUrl"], launch["entryUrl"])
         self.assertNotIn(launch["launchTicket"], launch["entryUrl"])
         renamed = self.success(s.call(UPDATE, self.edit(row, appName="Knowledge Hub")))
-        self.assertEqual(3, renamed["revision"])
+        self.assertEqual(4, renamed["revision"])
         self.assertEqual("Knowledge Hub", self.success(s.call(MINE, {}, native))["apps"][0]["appName"])
         row = self.success(s.call(STATUS, self.status(renamed, "DRAFT")))
-        self.assertEqual(4, row["revision"])
+        self.assertEqual(5, row["revision"])
         self.assertEqual([], self.success(s.call(CATALOG, BASE_VERSION, native))["apps"])
         self.assertEqual([], self.success(s.call(MINE, {}, native))["apps"])
         self.assertEqual(403, s.call(LAUNCH, BASE_VERSION | {"appId": "knowledge"}, native)[0])
         log_path = s.content / "server.log"
-        wait_for(lambda: "revision=4" in log_path.read_text(encoding="utf-8"))
+        wait_for(lambda: "revision=5" in log_path.read_text(encoding="utf-8"))
         log = log_path.read_text(encoding="utf-8")
         self.assertIn("actor=test-admin", log)
         self.assertIn("appId=knowledge", log)
         self.assertNotIn(native, log)
 
     def test_publication_does_not_join_unjoined_user(self):
-        s = self.start({"JoinedAppIds": []})
+        s = self.start()
         token = s.exchange()["accessToken"]
         row = self.create(s)
+        s.grant(join=False)
+        row = self.success(s.upload(row))
         self.success(s.call(STATUS, self.status(row, "PUBLISHED")))
         self.assertEqual(["knowledge"], [x["appId"] for x in self.success(s.call(CATALOG, BASE_VERSION, token))["apps"]])
         self.assertEqual([], self.success(s.call(MINE, {}, token))["apps"])
@@ -111,6 +122,7 @@ class AdminTests(unittest.TestCase):
         self.error(s.call(CREATE, APP | {"appId": "other"}), 403, 31002)
         self.error(s.call(DETAIL, {"appId": "other"}), 403, 31002)
         self.error(s.call(CONTEXT, {}, extra_headers={"Origin": "https://untrusted.example.net"}), 401, 31001)
+        self.error(s.call(CONTEXT, {}, extra_headers={"Host":"rebinding.example.org"}),401,31001)
 
     def test_strict_request_validation_and_error_schema(self):
         s = self.start()
@@ -135,6 +147,15 @@ class AdminTests(unittest.TestCase):
         ]:
             with self.subTest(path=path, body=body): self.error(s.call(path, body), 400, 31000)
         self.error(s.call(CONTEXT, raw=b"{"), 400, 31000)
+        self.error(s.call(CREATE, APP|{"appName":"bad\u0000name"}),400,31000)
+        self.error(s.call(CREATE, APP|{"appName":"bad\nname"}),400,31000)
+        self.error(s.call(LIST,{"keyword":"bad\u0000name"}),400,31000)
+        self.error(s.call(CONTEXT,raw='{}' .encode("utf-16")),400,31000)
+        self.error(s.call(CONTEXT,raw=b'{"bad":"\xff"}'),400,31000)
+        self.error(s.call(CONTEXT,raw=b'{}',extra_headers={"Content-Type":"application/json; charset=utf-16"}),400,31000)
+        self.error(s.call(CONTEXT,raw=b'{}',extra_headers={"Content-Type":"text/json"}),400,31000)
+        self.error(s.call(CONTEXT,raw=b'{' + b' '*65536),400,31000)
+
         self.error(s.call(CREATE, raw=b'{"appName":"\\uD800","appId":"knowledge","entryUrl":"https://apps.example.com/knowledge","minBridgeVersion":"1.0.0","requiredCapabilities":[]}'),400,31000)
         self.error(s.call(LIST, raw=b'{"page":1,"page":2}'), 400, 31000)
         self.error(s.call(CONTEXT), 400, 31000)
@@ -157,50 +178,52 @@ class AdminTests(unittest.TestCase):
         self.assertEqual(["display","microphone"], row["requiredCapabilities"])
         self.error(s.call(CREATE, APP),409,31004)
         self.assertEqual(row, self.success(s.call(UPDATE, self.edit(row, requiredCapabilities=["microphone","display"]))))
+        s.grant()
+        row = self.success(s.upload(row))
         row = self.success(s.call(STATUS,self.status(row,"PUBLISHED")))
-        self.assertEqual(row, self.success(s.call(STATUS,self.status(row,"PUBLISHED"))))
-        self.assertEqual(row, self.success(s.call(UPDATE,self.edit(row,requiredCapabilities=["microphone","display"]))))
+        self.assertSameRecord(row, self.success(s.call(STATUS,self.status(row,"PUBLISHED"))))
+        self.assertSameRecord(row, self.success(s.call(UPDATE,self.edit(row,requiredCapabilities=["microphone","display"]))))
         self.error(s.call(UPDATE,self.edit(row,entryUrl="https://apps.example.com/other")),200,31008)
         self.error(s.call(UPDATE,self.edit(row,expectedRevision=1,requiredCapabilities=["unsupported"])),409,31005)
-        self.assertEqual(row, self.detail(s))
+        self.assertSameRecord(row, self.detail(s))
         changed = self.success(s.call(UPDATE,self.edit(row,appName="  Renamed  ")))
         self.assertEqual("Renamed", changed["appName"])
         self.assertEqual(row["revision"]+1, changed["revision"])
 
     def test_concurrent_database_cas_and_durable_restart(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        path = str(Path(tmp.name) / "registry.sqlite")
-        s = self.start({"RegistryPath":path})
+        s = self.start()
         with ThreadPoolExecutor(max_workers=2) as pool:
             outcomes = list(pool.map(lambda _: s.call(CREATE,APP),range(2)))
         self.assertEqual([200,409], sorted(x[0] for x in outcomes))
         row = self.detail(s)
-        # Separate independent Kestrel processes share the local SQLite file,
+        # Separate independent Uvicorn processes share the PostgreSQL database,
         # proving CAS is database-backed rather than an in-process lock.
-        other = self.start({"RegistryPath":path})
+        other = self.start(shared=s)
         with ThreadPoolExecutor(max_workers=2) as pool:
             changed = list(pool.map(lambda item: item[0].call(UPDATE,self.edit(row,appName=item[1])),
                                     [(s,"First"),(other,"Second")]))
         self.assertEqual([200,409], sorted(x[0] for x in changed))
         result = self.detail(other)
         self.assertEqual(2,result["revision"])
-        restarted = self.start({"RegistryPath":path,"SeedKnowledge":True})
+        restarted = self.start(shared=s)
         self.assertEqual(result,self.detail(restarted))
 
     def test_dynamic_policy_and_unpublish_under_invalid_configuration(self):
         s = self.start()
         token = s.exchange()["accessToken"]
         row = self.create(s)
+        s.grant()
+        row = self.success(s.upload(row))
         row = self.success(s.call(STATUS,self.status(row,"PUBLISHED")))
-        s.update({"ApprovedAudienceAppIds":[]})
+        s.revoke()
         wait_for(lambda: not self.detail(s)["hasApprovedAudience"])
         self.assertEqual(row["revision"],self.detail(s)["revision"])
         self.assertEqual([],self.success(s.call(CATALOG,BASE_VERSION,token))["apps"])
         self.assertEqual([],self.success(s.call(MINE,{},token))["apps"])
         self.assertEqual(403,s.call(LAUNCH,BASE_VERSION|{"appId":"knowledge"},token)[0])
         self.error(s.call(STATUS,self.status(row,"PUBLISHED")),200,31007)
-        s.update({"ApprovedAudienceAppIds":["knowledge"],"CapabilityOptions":[{"Value":"microphone","Label":"麥克風"}]})
+        s.grant()
+        s.update({"CapabilityOptions":[{"Value":"microphone","Label":"麥克風"}]})
         wait_for(lambda: s.call(STATUS,self.status(row,"PUBLISHED"))[1]["code"]==31009)
         self.assertEqual(403,s.call(LAUNCH,BASE_VERSION|{"appId":"knowledge"},token)[0])
         s.update({"ApprovedOrigin":"https://other.example.org"})
@@ -208,19 +231,38 @@ class AdminTests(unittest.TestCase):
         draft=self.success(s.call(STATUS,self.status(row,"DRAFT")))
         self.assertEqual("DRAFT",draft["status"])
         self.assertEqual(row["revision"]+1,draft["revision"])
-        self.assertEqual(draft,self.success(s.call(STATUS,self.status(draft,"DRAFT"))))
+        self.assertSameRecord(draft,self.success(s.call(STATUS,self.status(draft,"DRAFT"))))
 
-    def test_invalid_initial_seed_cannot_start(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            d = Path(tmp)
-            shutil.copyfile(ROOT / "src/appsettings.json", d / "appsettings.json")
-            config = json.loads((ROOT / "src/appsettings.Development.json").read_text(encoding="utf-8"))
-            config["DevelopmentFixture"].update({"SeedKnowledge": True, "AppId": "INVALID"})
-            (d / "appsettings.Development.json").write_text(json.dumps(config), encoding="utf-8")
-            result = subprocess.run([DOTNET, str(DLL), "--contentRoot", tmp],
-                cwd=tmp, capture_output=True, text=True, timeout=5, env=env_for("Development", True))
-            self.assertNotEqual(0, result.returncode)
-            self.assertIn("Invalid local seed application.", result.stderr)
+    def test_icon_validation_and_publish_without_icon(self):
+        s=self.start()
+        row=self.create(s)
+        self.error(s.call(STATUS,self.status(row,"PUBLISHED")),200,31007)
+        s.grant()
+        self.error(s.call(STATUS,self.status(row,"PUBLISHED")),200,31011)
+        self.error(s.upload(row,b"fake png"),400,31010)
+        self.error(s.call(PREFIX+"uploadIcon",raw=b"invalid multipart delimiter",
+            extra_headers={"Content-Type":"multipart/form-data; boundary=bad"}),400,31010)
+        self.assertFalse(self.detail(s)["hasIcon"])
+        self.assertEqual(1,self.detail(s)["revision"])
+        self.error(s.call(CREATE,APP|{"iconUrl":"https://apps.example.com/icon.png"}),400,31000)
+        row=self.success(s.upload(row))
+        self.assertTrue(row["hasIcon"])
+        self.assertEqual(2,row["revision"])
+        with urllib.request.urlopen(row["iconUrl"],timeout=10) as image:
+            self.assertEqual((32,32),Image.open(io.BytesIO(image.read())).size)
+        self.error(s.upload(row|{"revision":1}),409,31005)
+        for format in ("JPEG","WEBP"):
+            data=io.BytesIO()
+            Image.new("RGB",(48,48),(130,180,255)).save(data,format)
+            row=self.success(s.upload(row,data.getvalue()))
+            self.assertTrue(row["hasIcon"])
+        data=io.BytesIO();Image.new("RGB",(1025,8)).save(data,"PNG")
+        self.error(s.upload(row,data.getvalue()),400,31010)
+        data=io.BytesIO()
+        Image.new("RGB",(16,16),(0,0,0)).save(data,"WEBP",save_all=True,append_images=[Image.new("RGB",(16,16),(255,0,0))],duration=100,loop=0)
+        self.error(s.upload(row,data.getvalue()),400,31010)
+        self.error(s.upload(row,b"\x89PNG\r\n\x1a\n"),400,31010)
+
 
     def test_pagination_sort_search_status_and_management_scope(self):
         s = self.start()

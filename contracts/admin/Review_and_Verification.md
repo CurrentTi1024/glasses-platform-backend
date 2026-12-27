@@ -1,14 +1,12 @@
-# Platform Admin v0.1｜三輪審查及驗證
+# Platform Admin v0.2｜契約與 Python 實作驗證
 
-日期：2026-12-27。審查對象為實際 Markdown、OpenAPI YAML 與 Mock JSON；三輪依序審查前一輪修正版本。沒有修改 GitHub 或企業環境。
+2026-12-27；現行文件僅保留 Admin v0.2。Native v0.1 契約原檔維持不變。
 
-| 輪次 | 審查重點 | 實際修正 |
-|---|---|---|
-| 1 | 文件、OpenAPI 和範例一致性 | 回應可向後相容新增欄位，請求保持嚴格；寫入需 APP_READ+APP_WRITE；讀接口 200 描述、字數與分頁限制、空白名稱驗證；上架重新核驗、下架不因失效政策阻擋；每路由錯誤 code 限定 |
-| 2 | 權限、狀態及並發操作 | revision 只反映資料異動，權限即時校核；能力按集合比較；界定 pilot 管理範圍；搜尋 trim、middleware 統一錯誤、源站驗證、狀態衝突與逾時處理；補明確負例及政策變更場景 |
-| 3 | 前後端協作與可執行驗收 | 指定 knowledge 的 pilot audience 測試前提、真實 HTTPS 及圖示來源保護；核對完整 mock 流程和所有邊界；附可重現驗證腳本 |
+- 既有類別：6 JSON POST；新增獨立 multipart uploadIcon。回傳 iconUrl 由 MinIO object key 衍生，新增 hasIcon；create/update 不接受 iconUrl。
+- PostgreSQL 8 表 canonical SQL 及 Alembic 001；上架需有效圖示、核准 audience、核准 origin/能力。個人加入與授權分開，revision CAS 與成功 audit 同交易。
+- 安全回歸修正：嚴格 JSON/UTF-8、NUL/控制字元、multipart parser錯誤、loopback peer/Host gate，僅 opt-in dev fixture；正式 SSO fail closed。
+- migration readiness 驗證 public.alembic_version = 001，拒絕 unversioned/wrong head；不自動進版或 stamp。
+- 自動化契約驗證 PASS：OpenAPI 3.1, 7 operations, 48 error examples, 8 flow steps, 13 edge scenarios, 13 invalid requests rejected。
+- 完整 HTTP、signed image、CAS、Vite 開發代理與獨立 reviewer 結果見 [現行驗證記錄](../../tests/storage-verification.md)。實測使用 PostgreSQL 真實 server + 明確標註的 MinIO test-only loopback source variant，不代表未修改官方 MinIO/正式公司 SSO/真機生產驗收。
 
-最終自動化結果：
-PASS: OpenAPI 3.1, 6 operations, 38 error examples, 7 flow steps, 10 edge scenarios, 10 invalid requests rejected; all OpenAPI examples, additive DTO and mock state transitions.
-
-上述是 OpenAPI 文件格式及 JSON Schema、範例資料與 fixture 序列驗證，不是已運行的管理 API、真實 SSO 或產品端到端測試。企業登入機制及正式管理權限仍待公司確認；六支 Admin API 與真實持久化尚未實作。
+舊契約歷史由 Git 留存，請勿以歷史例子開發新功能。

@@ -10,11 +10,11 @@ def validate(schema,data):
  Draft202012Validator.check_schema(root)
  Draft202012Validator(root,format_checker=FormatChecker()).validate(data)
 ops={v['post']['operationId']:(k,v['post']) for k,v in s['paths'].items()}
-assert len(ops)==6 and set(ops)==set(m['operations'])
+assert len(ops)==7 and set(ops)==set(m['operations'])
 def check(op,data,request=True):
  path,o=ops[op]
  if request:
-  schema=o['requestBody']['content']['application/json']['schema']
+  schema=next(iter(o['requestBody']['content'].values()))['schema']
   validate(schema,data['request'])
  schema=o['responses'][str(data['httpStatus'])]['content']['application/json']['schema']
  validate(schema,data['response'])
@@ -31,6 +31,9 @@ for op,(_,o) in ops.items():
   for k,ex in content['examples'].items():validate(content['schema'],ex['value'])
 # explicit negative schema tests, not runtime business policy.
 bad=[('create', dict(m['operations']['create']['request'],status='PUBLISHED')),
+ ('create',dict(m['operations']['create']['request'],iconUrl='https://apps.example.com/x.png')),
+ ('update',dict(m['operations']['update']['request'],iconUrl='https://apps.example.com/x.png')),
+ ('uploadIcon',{'appId':'knowledge','expectedRevision':1}),
  ('create',dict(m['operations']['create']['request'],appId='Knowledge')),
  ('create',dict(m['operations']['create']['request'],entryUrl='http://apps.example.com/knowledge')),
  ('create',dict(m['operations']['create']['request'],requiredCapabilities=['display','display'])),
@@ -41,7 +44,7 @@ bad=[('create', dict(m['operations']['create']['request'],status='PUBLISHED')),
  ('setStatus',{'appId':'knowledge','status':'DRAFT','expectedRevision':0})]
 from jsonschema.exceptions import ValidationError
 for op,data in bad:
- try:validate(ops[op][1]['requestBody']['content']['application/json']['schema'],data)
+ try:validate(next(iter(ops[op][1]['requestBody']['content'].values()))['schema'],data)
  except ValidationError:continue
  raise AssertionError((op,data))
 from openapi_spec_validator import validate_spec
@@ -50,5 +53,5 @@ validate_spec(s)
 app=m['operations']['detail']['response']['data']
 validate({'$ref':'#/components/schemas/App'},dict(app,serverAddedField=True))
 # Check the sequential data transition of the supplied fixture, not a real server.
-assert [(d['response']['data']['status'],d['response']['data']['revision']) for d in m['flow'] if d['operation'] in ('create','setStatus','update')]==[('DRAFT',1),('PUBLISHED',2),('PUBLISHED',3),('DRAFT',4)]
+assert [(d['response']['data']['status'],d['response']['data']['revision']) for d in m['flow'] if d['operation'] in ('create','uploadIcon','setStatus','update')]==[('DRAFT',1),('DRAFT',2),('PUBLISHED',3),('PUBLISHED',4),('DRAFT',5)]
 print('PASS: OpenAPI 3.1,',len(ops),'operations,',sum(len(v) for v in m['errors'].values()),'error examples,',len(m['flow']),'flow steps,',len(m['negativeScenarios'])+len(m['policyScenarios']),'edge scenarios,',len(bad),'invalid requests rejected; all OpenAPI examples, additive DTO and mock state transitions.')

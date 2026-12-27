@@ -1,4 +1,4 @@
-name: Platform Native and Admin contracts
+name: Platform Python Native and Admin contracts
 on:
   pull_request:
   push:
@@ -10,14 +10,46 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          global-json-file: global.json
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m pip install -r tests/requirements.txt -r contracts/admin/requirements.txt
+      - run: pip install -r requirements.lock -r tests/requirements.txt -r tests/requirements.storage.txt -r contracts/admin/requirements.txt
       - run: python contracts/admin/validate_contract.py
-      - run: dotnet restore src/Platform.csproj --locked-mode
-      - run: dotnet build src/Platform.csproj --configuration Release --no-restore
-      - run: python -m unittest discover -s tests -p "test_*.py" -v
+      - run: python -m compileall -q app migrations tests
+      - name: Prepare isolated PostgreSQL and MinIO
+        run: |
+          pgpassword=$(openssl rand -hex 18)
+          minioaccess="test-$(openssl rand -hex 8)"
+          miniosecret=$(openssl rand -hex 24)
+          echo "::add-mask::$pgpassword"
+          echo "::add-mask::$minioaccess"
+          echo "::add-mask::$miniosecret"
+          export POSTGRES_USER=glasses_test POSTGRES_PASSWORD="$pgpassword" MINIO_ACCESS_KEY="$minioaccess" MINIO_SECRET_KEY="$miniosecret"
+          docker compose -f deploy/compose.storage.yaml up -d
+          for i in $(seq 1 60); do
+            if docker compose -f deploy/compose.storage.yaml exec -T postgres pg_isready -U glasses_test -d postgres && curl --fail --silent http://127.0.0.1:59000/minio/health/live; then break; fi
+            sleep 2
+          done
+          docker compose -f deploy/compose.storage.yaml exec -T postgres pg_isready -U glasses_test -d postgres
+          curl --fail http://127.0.0.1:59000/minio/health/live
+          {
+            echo "POSTGRES_USER=glasses_test"
+            echo "POSTGRES_PASSWORD=$pgpassword"
+            echo "MINIO_ACCESS_KEY=$minioaccess"
+            echo "MINIO_SECRET_KEY=$miniosecret"
+            echo "GLASSES_ALLOW_DEVELOPMENT_SMOKE=true"
+            echo "GLASSES_TEST_PG_DSN=postgresql://glasses_test:$pgpassword@127.0.0.1:55432/postgres"
+            echo "MINIO_ENDPOINT=http://127.0.0.1:59000"
+          } >> "$GITHUB_ENV"
+      - run: python -m unittest discover -s tests -p 'test_*.py' -v
+      - name: Verify migration and signed icon roundtrip
+        run: |
+          docker compose -f deploy/compose.storage.yaml exec -T postgres psql -U glasses_test -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE glasses_smoke"
+          export GLASSES_TEST_PG_DSN="${GLASSES_TEST_PG_DSN%/*}/glasses_smoke"
+          export DATABASE_URL="${GLASSES_TEST_PG_DSN/postgresql:/postgresql+asyncpg:}"
+          export MINIO_BUCKET=glasses-smoke
+          alembic upgrade head
+          docker compose -f deploy/compose.storage.yaml exec -T postgres psql -U glasses_test -d glasses_smoke -v ON_ERROR_STOP=1 < migrations/verify_001.sql
+          python tests/pg_icon_smoke.py
+      - if: always()
+        run: docker compose -f deploy/compose.storage.yaml down -v

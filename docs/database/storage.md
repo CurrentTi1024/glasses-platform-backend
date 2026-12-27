@@ -30,7 +30,7 @@ sequenceDiagram
       A-->>W: App + 派生 iconUrl
     else 已確定失敗
       A->>P: 核對新 key 未被引用
-      A->>M: 僅清理未引用的新 key
+      A->>A: 記錄待安全窗後離線清理
       A-->>W: 衝突 / 錯誤，原圖保留
     else commit 結果不明
       A->>P: 查詢 pointer；無法確認則延後清理
@@ -38,7 +38,7 @@ sequenceDiagram
     end
 ```
 
-不在 PG transaction 中執行 MinIO PUT/DELETE 網路操作。不重用舊 key、不保存圖示版本歷史。已不被引用的物件延遲清理：
+不在 PG transaction 中執行 MinIO PUT/DELETE 網路操作。不重用舊 key、不保存圖示版本歷史。目前不在 request 中執行刪除，亦未實作自動 GC worker；由管理員離線清理已不被引用的物件：
 超過上傳/transaction/簽名 URL 的安全窗（例如待驗證的 24h grace），再查 PG 引用，確定未被引用才刪除。若 commit 不明不重用該 key。
 暫不建通用 files 表；若後續有附件或業務文件多物件用例再定 schema。正式 MinIO bucket 私有、最小權限、HTTPS、金鑰由公司秘鑰管理；開發 Compose 不接入公司資料。
 

@@ -1,9 +1,9 @@
 openapi: 3.1.0
 info:
   title: Glasses Platform Admin API
-  version: 0.1.0
-  description: Platform 管理端首期應用管理契約。公司 SSO 必須驗證；登入傳輸/信任邊界待公司環境確認，不以虛構 Bearer 或 Cookie
-    schema 代替。Native API v0.1 保持原樣。所有範例使用合成資料。
+  version: 0.2.0
+  description: Platform 管理端 v0.2（PostgreSQL + MinIO 圖示）。既有六支路徑保留，新增 uploadIcon。create/update
+    不再接受 iconUrl；讀取回傳衍生 iconUrl 與 hasIcon。公司 SSO 已確認員工及部門 ID/名稱，實際可信 Gateway 欄位與傳輸待確認；所有範例為合成資料。
 servers:
 - url: /
   description: 同源 Gateway，由各環境配置
@@ -48,6 +48,8 @@ paths:
                       - value: microphone
                         label: 麥克風
                       defaultIconUrl: https://apps.example.com/icons/default.svg
+                      departmentId: test-dept
+                      departmentName: 測試部門
         '400':
           description: 請求格式不符
           content:
@@ -147,17 +149,19 @@ paths:
                     message: success
                     data:
                       items:
-                      - appId: knowledge
+                      - &id001
+                        appId: knowledge
                         appName: 企業知識庫
                         iconUrl: https://apps.example.com/icons/default.svg
                         entryUrl: https://apps.example.com/knowledge
                         minBridgeVersion: 1.0.0
-                        requiredCapabilities: &id001
+                        requiredCapabilities:
                         - display
                         status: DRAFT
                         revision: 1
-                        hasApprovedAudience: true
+                        hasApprovedAudience: false
                         updatedAt: '2026-12-27T07:00:01Z'
+                        hasIcon: false
                       total: 1
                       page: 1
                       pageSize: 20
@@ -256,17 +260,7 @@ paths:
                   value:
                     code: 0
                     message: success
-                    data:
-                      appId: knowledge
-                      appName: 企業知識庫
-                      iconUrl: https://apps.example.com/icons/default.svg
-                      entryUrl: https://apps.example.com/knowledge
-                      minBridgeVersion: 1.0.0
-                      requiredCapabilities: *id001
-                      status: DRAFT
-                      revision: 1
-                      hasApprovedAudience: true
-                      updatedAt: '2026-12-27T07:00:01Z'
+                    data: *id001
         '400':
           description: 請求格式不符
           content:
@@ -371,7 +365,8 @@ paths:
               appName: 企業知識庫
               entryUrl: https://apps.example.com/knowledge
               minBridgeVersion: 1.0.0
-              requiredCapabilities: *id001
+              requiredCapabilities:
+              - display
       responses:
         '200':
           description: 成功或業務規則拒絕；必須先判斷 code
@@ -392,17 +387,7 @@ paths:
                   value:
                     code: 0
                     message: success
-                    data:
-                      appId: knowledge
-                      appName: 企業知識庫
-                      iconUrl: https://apps.example.com/icons/default.svg
-                      entryUrl: https://apps.example.com/knowledge
-                      minBridgeVersion: 1.0.0
-                      requiredCapabilities: *id001
-                      status: DRAFT
-                      revision: 1
-                      hasApprovedAudience: true
-                      updatedAt: '2026-12-27T07:00:01Z'
+                    data: *id001
                 url:
                   value:
                     code: 31006
@@ -515,11 +500,11 @@ paths:
             example:
               appId: knowledge
               appName: Knowledge Hub
-              iconUrl: https://apps.example.com/icons/default.svg
               entryUrl: https://apps.example.com/knowledge
               minBridgeVersion: 1.0.0
-              requiredCapabilities: *id001
-              expectedRevision: 2
+              requiredCapabilities:
+              - display
+              expectedRevision: 3
       responses:
         '200':
           description: 成功或業務規則拒絕；必須先判斷 code
@@ -544,14 +529,16 @@ paths:
                     data:
                       appId: knowledge
                       appName: Knowledge Hub
-                      iconUrl: https://apps.example.com/icons/default.svg
+                      iconUrl: https://assets.example.com/glasses/icon.png
                       entryUrl: https://apps.example.com/knowledge
                       minBridgeVersion: 1.0.0
-                      requiredCapabilities: *id001
+                      requiredCapabilities:
+                      - display
                       status: PUBLISHED
-                      revision: 3
+                      revision: 4
                       hasApprovedAudience: true
-                      updatedAt: '2026-12-27T07:00:03Z'
+                      updatedAt: '2026-12-27T07:00:01Z'
+                      hasIcon: true
                 url:
                   value:
                     code: 31006
@@ -688,7 +675,7 @@ paths:
             example:
               appId: knowledge
               status: PUBLISHED
-              expectedRevision: 1
+              expectedRevision: 2
       responses:
         '200':
           description: 成功或業務規則拒絕；必須先判斷 code
@@ -705,6 +692,7 @@ paths:
                         - 31007
                         - 31006
                         - 31009
+                        - 31011
               examples:
                 success:
                   value:
@@ -713,14 +701,16 @@ paths:
                     data:
                       appId: knowledge
                       appName: 企業知識庫
-                      iconUrl: https://apps.example.com/icons/default.svg
+                      iconUrl: https://assets.example.com/glasses/icon.png
                       entryUrl: https://apps.example.com/knowledge
                       minBridgeVersion: 1.0.0
-                      requiredCapabilities: *id001
+                      requiredCapabilities:
+                      - display
                       status: PUBLISHED
-                      revision: 2
+                      revision: 3
                       hasApprovedAudience: true
-                      updatedAt: '2026-12-27T07:00:02Z'
+                      updatedAt: '2026-12-27T07:00:01Z'
+                      hasIcon: true
                 audience:
                   value:
                     code: 31007
@@ -735,6 +725,11 @@ paths:
                   value:
                     code: 31009
                     message: Unsupported capability.
+                    data: null
+                missingIcon:
+                  value:
+                    code: 31011
+                    message: Upload an application icon before publishing.
                     data: null
         '400':
           description: 請求格式不符
@@ -838,6 +833,195 @@ paths:
                     code: 31005
                     message: Application changed. Reload and try again.
                     data: null
+        '503':
+          description: 物件儲存暫不可用
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Error'
+                - properties:
+                    code:
+                      enum:
+                      - 31012
+              examples:
+                storageUnavailable:
+                  value:
+                    code: 31012
+                    message: Object storage unavailable.
+                    data: null
+  /api/admin-app/v1/uploadIcon:
+    post:
+      operationId: uploadIcon
+      summary: 上傳或替換應用圖示
+      description: 須經公司 SSO，APP_READ/APP_WRITE 與管理範圍重驗；新物件上傳後以 PG expectedRevision
+        CAS 切換 key。
+      x-required-permission:
+      - APP_READ
+      - APP_WRITE
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/UploadIconRequest'
+            encoding:
+              file:
+                contentType: image/png, image/jpeg, image/webp
+            example:
+              appId: knowledge
+              expectedRevision: 1
+              file: '@icon.png'
+      responses:
+        '200':
+          description: 成功切換圖示並回最新 App
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppResponse'
+              examples:
+                success:
+                  value:
+                    code: 0
+                    message: success
+                    data:
+                      appId: knowledge
+                      appName: 企業知識庫
+                      iconUrl: https://assets.example.com/glasses/icon.png
+                      entryUrl: https://apps.example.com/knowledge
+                      minBridgeVersion: 1.0.0
+                      requiredCapabilities:
+                      - display
+                      status: DRAFT
+                      revision: 2
+                      hasApprovedAudience: true
+                      updatedAt: '2026-12-27T07:00:01Z'
+                      hasIcon: true
+        '400':
+          description: 請求格式不符
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Error'
+                - properties:
+                    code:
+                      enum:
+                      - 31000
+                      - 31010
+              examples:
+                malformed:
+                  value:
+                    code: 31000
+                    message: Invalid request parameters.
+                    data: null
+                invalidImage:
+                  value:
+                    code: 31010
+                    message: Invalid icon image.
+                    data: null
+        '401':
+          description: 尚未通過公司 SSO
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Error'
+                - properties:
+                    code:
+                      enum:
+                      - 31001
+              examples:
+                unauthenticated:
+                  value:
+                    code: 31001
+                    message: Sign-in required.
+                    data: null
+        '403':
+          description: 沒有操作權限
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Error'
+                - properties:
+                    code:
+                      enum:
+                      - 31002
+              examples:
+                forbidden:
+                  value:
+                    code: 31002
+                    message: Permission denied.
+                    data: null
+        '500':
+          description: 服務異常
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Error'
+                - properties:
+                    code:
+                      enum:
+                      - 31999
+              examples:
+                internal:
+                  value:
+                    code: 31999
+                    message: An unexpected error occurred.
+                    data: null
+        '404':
+          description: 資源不存在
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Error'
+                - properties:
+                    code:
+                      enum:
+                      - 31003
+              examples:
+                notFound:
+                  value:
+                    code: 31003
+                    message: Application not found.
+                    data: null
+        '409':
+          description: 資料衝突
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Error'
+                - properties:
+                    code:
+                      enum:
+                      - 31005
+              examples:
+                stale:
+                  value:
+                    code: 31005
+                    message: Application changed. Reload and try again.
+                    data: null
+        '503':
+          description: 物件儲存暫不可用
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Error'
+                - properties:
+                    code:
+                      enum:
+                      - 31012
+              examples:
+                storageUnavailable:
+                  value:
+                    code: 31012
+                    message: Object storage unavailable.
+                    data: null
 components:
   schemas:
     EmptyRequest:
@@ -889,12 +1073,22 @@ components:
           format: uri
           pattern: ^https://
           maxLength: 2048
+        departmentId:
+          type: string
+          minLength: 1
+          maxLength: 128
+        departmentName:
+          type: string
+          minLength: 1
+          maxLength: 100
       required:
       - userId
       - displayName
       - permissions
       - capabilityOptions
       - defaultIconUrl
+      - departmentId
+      - departmentName
       additionalProperties: true
     App:
       type: object
@@ -907,7 +1101,14 @@ components:
           minLength: 1
           maxLength: 100
           pattern: \S
-        iconUrl: *id002
+        iconUrl:
+          type: string
+          format: uri
+          pattern: ^(https://|http://(?:127\.0\.0\.1|localhost|\[::1\])(?::[0-9]+)?/)
+          maxLength: 4096
+          readOnly: true
+          description: 後端衍生讀取網址。正式 HTTPS，隔離 Development 允許 loopback HTTP。可能為私有 MinIO
+            短效簽名 URL；不保存、不由客戶端回填。
         entryUrl: *id002
         minBridgeVersion: &id006
           type: string
@@ -934,6 +1135,10 @@ components:
           type: string
           format: date-time
           pattern: Z$
+        hasIcon:
+          type: boolean
+          readOnly: true
+          description: 目前 PG 是否有已綁定的實際 MinIO 圖示 key；預設顯示圖不算已上傳。
       required:
       - appId
       - appName
@@ -945,6 +1150,7 @@ components:
       - revision
       - hasApprovedAudience
       - updatedAt
+      - hasIcon
       additionalProperties: true
     ListRequest:
       type: object
@@ -1001,7 +1207,6 @@ components:
       properties:
         appId: *id004
         appName: *id005
-        iconUrl: *id002
         entryUrl: *id002
         minBridgeVersion: *id006
         requiredCapabilities: *id007
@@ -1017,7 +1222,6 @@ components:
       properties:
         appId: *id004
         appName: *id005
-        iconUrl: *id002
         entryUrl: *id002
         minBridgeVersion: *id006
         requiredCapabilities: *id007
@@ -1025,7 +1229,6 @@ components:
       required:
       - appId
       - appName
-      - iconUrl
       - entryUrl
       - minBridgeVersion
       - requiredCapabilities
@@ -1106,3 +1309,22 @@ components:
       - message
       - data
       additionalProperties: true
+    UploadIconRequest:
+      type: object
+      properties:
+        appId:
+          type: string
+          pattern: ^[a-z][a-z0-9-]{0,63}$
+        expectedRevision:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        file:
+          type: string
+          format: binary
+          description: PNG/JPEG/WebP 實際圖像解碼，預設最多 2MiB、1024×1024；只傳二進位。
+      required:
+      - appId
+      - expectedRevision
+      - file
+      additionalProperties: false
