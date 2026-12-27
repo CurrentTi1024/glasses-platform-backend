@@ -1,0 +1,1604 @@
+openapi: 3.1.0
+info:
+  title: Glasses Native API
+  version: 0.1.0
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+paths:
+  /api/auth/v1/exchange:
+    post:
+      summary: 登入交換
+      description: 公司登入完成。假設由 Platform 代換一次性授權碼。Native 先核對 state。授權碼失效時重新登入。
+      operationId: authExchange
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                authCode:
+                  type: string
+                codeVerifier:
+                  type: string
+                redirectUri:
+                  type: string
+              required:
+              - authCode
+              - codeVerifier
+              - redirectUri
+            example:
+              authCode: demo-code
+              codeVerifier: demo-verifier
+              redirectUri: https://app.example.com/callback
+      responses:
+        '200':
+          description: 判斷 code
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      const: 0
+                    message:
+                      type: string
+                    data:
+                      type: object
+                      properties:
+                        accessToken:
+                          type: string
+                        refreshToken:
+                          type: string
+                        expiresIn:
+                          type: integer
+                      required:
+                      - accessToken
+                      - refreshToken
+                      - expiresIn
+                  required:
+                  - code
+                  - message
+                  - data
+                - type: object
+                  required:
+                  - code
+                  - message
+                  - data
+                  properties:
+                    code:
+                      type: integer
+                      not:
+                        const: 0
+                    message:
+                      type: string
+                    data:
+                      type: 'null'
+              examples:
+                success:
+                  value:
+                    code: 0
+                    message: success
+                    data:
+                      accessToken: demo-access
+                      refreshToken: demo-refresh
+                      expiresIn: 3600
+                failure:
+                  value:
+                    code: 10001
+                    message: 授權碼無效
+                    data: null
+        '401':
+          description: 憑證失效
+        '403':
+          description: 禁止操作
+        5XX:
+          description: 服務異常
+  /api/auth/v1/refresh:
+    post:
+      summary: 更新憑證
+      description: 到期前或首次收到 401。同時只允許一次更新。成功後整組替換。更新失敗且憑證失效時重新登入。
+      operationId: authRefresh
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                refreshToken:
+                  type: string
+              required:
+              - refreshToken
+            example:
+              refreshToken: demo-refresh
+      responses:
+        '200':
+          description: 判斷 code
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      const: 0
+                    message:
+                      type: string
+                    data:
+                      type: object
+                      properties:
+                        accessToken:
+                          type: string
+                        refreshToken:
+                          type: string
+                        expiresIn:
+                          type: integer
+                      required:
+                      - accessToken
+                      - refreshToken
+                      - expiresIn
+                  required:
+                  - code
+                  - message
+                  - data
+                - type: object
+                  required:
+                  - code
+                  - message
+                  - data
+                  properties:
+                    code:
+                      type: integer
+                      not:
+                        const: 0
+                    message:
+                      type: string
+                    data:
+                      type: 'null'
+              examples:
+                success:
+                  value:
+                    code: 0
+                    message: success
+                    data:
+                      accessToken: new-access
+                      refreshToken: new-refresh
+                      expiresIn: 3600
+                failure:
+                  value:
+                    code: 10002
+                    message: 更新憑證失效
+                    data: null
+        '401':
+          description: 憑證失效
+        '403':
+          description: 禁止操作
+        5XX:
+          description: 服務異常
+  /api/user/v1/profile:
+    post:
+      summary: 個人資料
+      description: 登入後、開啟我的頁面。依登入身分查詢。角色供畫面顯示，授權由後端判斷。
+      operationId: userProfile
+      security:
+      - bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: {}
+            example: {}
+      responses:
+        '200':
+          description: 判斷 code
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      const: 0
+                    message:
+                      type: string
+                    data:
+                      type: object
+                      properties:
+                        userId:
+                          type: string
+                        displayName:
+                          type: string
+                        department:
+                          type: string
+                        roles:
+                          type: array
+                          items:
+                            type: string
+                      required:
+                      - userId
+                      - displayName
+                      - roles
+                  required:
+                  - code
+                  - message
+                  - data
+                - type: object
+                  required:
+                  - code
+                  - message
+                  - data
+                  properties:
+                    code:
+                      type: integer
+                      not:
+                        const: 0
+                    message:
+                      type: string
+                    data:
+                      type: 'null'
+              examples:
+                success:
+                  value:
+                    code: 0
+                    message: success
+                    data:
+                      userId: u-01
+                      displayName: 測試人員
+                      department: EE
+                      roles:
+                      - USER
+                failure:
+                  value:
+                    code: 10003
+                    message: 帳號停用
+                    data: null
+        '401':
+          description: 憑證失效
+        '403':
+          description: 禁止操作
+        5XX:
+          description: 服務異常
+  /api/config/v1/bootstrap:
+    post:
+      summary: 初始化
+      description: 登入後冷啟動。回傳功能開關、政策允許的能力與已綁定 ID。沒有設備時回空陣列。
+      operationId: configBootstrap
+      security:
+      - bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                appVersion:
+                  type: string
+                bridgeVersion:
+                  type: string
+              required:
+              - appVersion
+              - bridgeVersion
+            example: &id001
+              appVersion: 1.0.0
+              bridgeVersion: 1.0.0
+      responses:
+        '200':
+          description: 判斷 code
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      const: 0
+                    message:
+                      type: string
+                    data:
+                      type: object
+                      properties:
+                        enabledAppIds:
+                          type: array
+                          items:
+                            type: string
+                        allowedCapabilities:
+                          type: array
+                          items:
+                            type: string
+                        boundDeviceIds:
+                          type: array
+                          items:
+                            type: string
+                      required:
+                      - enabledAppIds
+                      - allowedCapabilities
+                      - boundDeviceIds
+                  required:
+                  - code
+                  - message
+                  - data
+                - type: object
+                  required:
+                  - code
+                  - message
+                  - data
+                  properties:
+                    code:
+                      type: integer
+                      not:
+                        const: 0
+                    message:
+                      type: string
+                    data:
+                      type: 'null'
+              examples:
+                success:
+                  value:
+                    code: 0
+                    message: success
+                    data:
+                      enabledAppIds:
+                      - knowledge
+                      allowedCapabilities:
+                      - display
+                      boundDeviceIds:
+                      - dev-01
+                failure:
+                  value:
+                    code: 11001
+                    message: 配置暫不可用
+                    data: null
+        '401':
+          description: 憑證失效
+        '403':
+          description: 禁止操作
+        5XX:
+          description: 服務異常
+  /api/version/v1/check:
+    post:
+      summary: 版本檢查
+      description: 登入後、從 MDM 更新後。低於最低版本時 forceUpdate 為 true，停止啟動 Plugin 並引導至 MDM。
+      operationId: versionCheck
+      security:
+      - bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                appVersion:
+                  type: string
+              required:
+              - appVersion
+            example:
+              appVersion: 1.0.0
+      responses:
+        '200':
+          description: 判斷 code
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      const: 0
+                    message:
+                      type: string
+                    data:
+                      type: object
+                      properties:
+                        minAppVersion:
+                          type: string
+                        latestAppVersion:
+                          type: string
+                        forceUpdate:
+                          type: boolean
+                      required:
+                      - minAppVersion
+                      - latestAppVersion
+                      - forceUpdate
+                  required:
+                  - code
+                  - message
+                  - data
+                - type: object
+                  required:
+                  - code
+                  - message
+                  - data
+                  properties:
+                    code:
+                      type: integer
+                      not:
+                        const: 0
+                    message:
+                      type: string
+                    data:
+                      type: 'null'
+              examples:
+                success:
+                  value:
+                    code: 0
+                    message: success
+                    data:
+                      minAppVersion: 1.0.0
+                      latestAppVersion: 1.1.0
+                      forceUpdate: false
+                failure:
+                  value:
+                    code: 11002
+                    message: 版本格式無效
+                    data: null
+        '401':
+          description: 憑證失效
+        '403':
+          description: 禁止操作
+        5XX:
+          description: 服務異常
+  /api/device/v1/bind:
+    post:
+      summary: 綁定眼鏡
+      description: 藍牙配對後使用者確認。以廠商與序號識別。同一人重綁返回原 ID，其他人已綁定時禁止覆蓋。
+      operationId: deviceBind
+      security:
+      - bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                vendor:
+                  type: string
+                model:
+                  type: string
+                serialNumber:
+                  type: string
+                firmwareVersion:
+                  type: string
+                capabilities:
+                  type: array
+                  items:
+                    type: string
+              required:
+              - vendor
+              - model
+              - serialNumber
+            example:
+              vendor: EVEN
+              model: G2
+              serialNumber: TEST-01
+              firmwareVersion: 1.0.0
+              capabilities:
+              - display
+              - microphone
+      responses:
+        '200':
+          description: 判斷 code
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      const: 0
+                    message:
+                      type: string
+                    data:
+                      type: object
+                      properties:
+                        deviceId:
+                          type: string
+                        bindStatus:
+                          type: string
+                          enum:
+                          - BOUND
+                        bindTime:
+                          type: string
+                          format: date-time
+                      required:
+                      - deviceId
+                      - bindStatus
+                      - bindTime
+                  required:
+                  - code
+                  - message
+                  - data
+                - type: object
+                  required:
+                  - code
+                  - message
+                  - data
+                  properties:
+                    code:
+                      type: integer
+                      not:
+                        const: 0
+                    message:
+                      type: string
+                    data:
+                      type: 'null'
+              examples:
+                success:
+                  value:
+                    code: 0
+                    message: success
+                    data:
+                      deviceId: dev-01
+                      bindStatus: BOUND
+                      bindTime: '2026-12-24T08:00:00Z'
+                failure:
+                  value:
+                    code: 20001
+                    message: 已由他人綁定
+                    data: null
+        '401':
+          description: 憑證失效
+        '403':
+          description: 禁止操作
+        5XX:
+          description: 服務異常
+        '409':
+          description: 同鍵不同內容
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /api/device/v1/unbind:
+    post:
+      summary: 解除綁定
+      description: 使用者確認解除。先關閉進行中的任務。藍牙斷線不解綁，同一人重複解除回成功。
+      operationId: deviceUnbind
+      security:
+      - bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                deviceId:
+                  type: string
+              required:
+              - deviceId
+            example:
+              deviceId: dev-01
+      responses:
+        '200':
+          description: 判斷 code
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      const: 0
+                    message:
+                      type: string
+                    data:
+                      type: object
+                      properties:
+                        deviceId:
+                          type: string
+                        bindStatus:
+                          type: string
+                          enum:
+                          - UNBOUND
+                      required:
+                      - deviceId
+                      - bindStatus
+                  required:
+                  - code
+                  - message
+                  - data
+                - type: object
+                  required:
+                  - code
+                  - message
+                  - data
+                  properties:
+                    code:
+                      type: integer
+                      not:
+                        const: 0
+                    message:
+                      type: string
+                    data:
+                      type: 'null'
+              examples:
+                success:
+                  value:
+                    code: 0
+                    message: success
+                    data:
+                      deviceId: dev-01
+                      bindStatus: UNBOUND
+                failure:
+                  value:
+                    code: 20005
+                    message: 任務尚未結束
+                    data: null
+        '401':
+          description: 憑證失效
+        '403':
+          description: 禁止操作
+        5XX:
+          description: 服務異常
+        '409':
+          description: 同鍵不同內容
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /api/device/v1/report:
+    post:
+      summary: 狀態上報
+      description: 連線或斷線時。電量為 0–100 的整數。缺值省略，舊時間的回報不覆寫新狀態。
+      operationId: deviceReport
+      security:
+      - bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                deviceId:
+                  type: string
+                connection:
+                  type: string
+                  enum:
+                  - CONNECTED
+                  - DISCONNECTED
+                batteryPct:
+                  type: integer
+                  minimum: 0
+                  maximum: 100
+                observedAt:
+                  type: string
+                  format: date-time
+                firmwareVersion:
+                  type: string
+              required:
+              - deviceId
+              - connection
+              - observedAt
+            example:
+              deviceId: dev-01
+              connection: CONNECTED
+              batteryPct: 85
+              observedAt: '2026-12-24T08:00:00Z'
+              firmwareVersion: 1.0.0
+      responses:
+        '200':
+          description: 判斷 code
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      const: 0
+                    message:
+                      type: string
+                    data:
+                      type: object
+                      properties:
+                        accepted:
+                          type: boolean
+                      required:
+                      - accepted
+                  required:
+                  - code
+                  - message
+                  - data
+                - type: object
+                  required:
+                  - code
+                  - message
+                  - data
+                  properties:
+                    code:
+                      type: integer
+                      not:
+                        const: 0
+                    message:
+                      type: string
+                    data:
+                      type: 'null'
+              examples:
+                success:
+                  value:
+                    code: 0
+                    message: success
+                    data:
+                      accepted: true
+                failure:
+                  value:
+                    code: 20006
+                    message: 設備未綁定
+                    data: null
+        '401':
+          description: 憑證失效
+        '403':
+          description: 禁止操作
+        5XX:
+          description: 服務異常
+  /api/app/v1/catalog:
+    post:
+      summary: 應用中心
+      description: 進入應用中心或下拉刷新。只返回有權查看的項目。Native 依 Bridge 版本及可用硬體能力判斷能否開啟。
+      operationId: appCatalog
+      security:
+      - bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                appVersion:
+                  type: string
+                bridgeVersion:
+                  type: string
+              required:
+              - appVersion
+              - bridgeVersion
+            example: *id001
+      responses:
+        '200':
+          description: 判斷 code
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      const: 0
+                    message:
+                      type: string
+                    data:
+                      type: object
+                      properties:
+                        apps:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              appId:
+                                type: string
+                              appName:
+                                type: string
+                              iconUrl:
+                                type: string
+                              minBridgeVersion:
+                                type: string
+                              requiredCapabilities:
+                                type: array
+                                items:
+                                  type: string
+                            required:
+                            - appId
+                            - appName
+                            - iconUrl
+                            - minBridgeVersion
+                            - requiredCapabilities
+                      required:
+                      - apps
+                  required:
+                  - code
+                  - message
+                  - data
+                - type: object
+                  required:
+                  - code
+                  - message
+                  - data
+                  properties:
+                    code:
+                      type: integer
+                      not:
+                        const: 0
+                    message:
+                      type: string
+                    data:
+                      type: 'null'
+              examples:
+                success:
+                  value:
+                    code: 0
+                    message: success
+                    data:
+                      apps:
+                      - &id002
+                        appId: knowledge
+                        appName: 企業知識庫
+                        iconUrl: https://apps.example.com/kb.png
+                        minBridgeVersion: 1.0.0
+                        requiredCapabilities:
+                        - display
+                failure:
+                  value:
+                    code: 30001
+                    message: 應用目錄暫不可用
+                    data: null
+        '401':
+          description: 憑證失效
+        '403':
+          description: 禁止操作
+        5XX:
+          description: 服務異常
+  /api/app/v1/mine:
+    post:
+      summary: 我的應用
+      description: 開啟首頁或變更後。回傳已加入且仍有權限的項目，按陣列順序顯示。
+      operationId: appMine
+      security:
+      - bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: {}
+            example: {}
+      responses:
+        '200':
+          description: 判斷 code
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      const: 0
+                    message:
+                      type: string
+                    data:
+                      type: object
+                      properties:
+                        apps:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              appId:
+                                type: string
+                              appName:
+                                type: string
+                              iconUrl:
+                                type: string
+                              minBridgeVersion:
+                                type: string
+                              requiredCapabilities:
+                                type: array
+                                items:
+                                  type: string
+                            required:
+                            - appId
+                            - appName
+                            - iconUrl
+                            - minBridgeVersion
+                            - requiredCapabilities
+                      required:
+                      - apps
+                  required:
+                  - code
+                  - message
+                  - data
+                - type: object
+                  required:
+                  - code
+                  - message
+                  - data
+                  properties:
+                    code:
+                      type: integer
+                      not:
+                        const: 0
+                    message:
+                      type: string
+                    data:
+                      type: 'null'
+              examples:
+                success:
+                  value:
+                    code: 0
+                    message: success
+                    data:
+                      apps:
+                      - *id002
+                failure:
+                  value:
+                    code: 30002
+                    message: 清單暫不可用
+                    data: null
+        '401':
+          description: 憑證失效
+        '403':
+          description: 禁止操作
+        5XX:
+          description: 服務異常
+  /api/app/v1/update:
+    post:
+      summary: 加入或移除
+      description: 點選加入或移除。ADD 加入，REMOVE 移除。重複操作結果不變，成功後重新呼叫 mine。
+      operationId: appUpdate
+      security:
+      - bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                appId:
+                  type: string
+                action:
+                  type: string
+                  enum:
+                  - ADD
+                  - REMOVE
+              required:
+              - appId
+              - action
+            example:
+              appId: knowledge
+              action: ADD
+      responses:
+        '200':
+          description: 判斷 code
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      const: 0
+                    message:
+                      type: string
+                    data:
+                      type: object
+                      properties:
+                        appId:
+                          type: string
+                        added:
+                          type: boolean
+                      required:
+                      - appId
+                      - added
+                  required:
+                  - code
+                  - message
+                  - data
+                - type: object
+                  required:
+                  - code
+                  - message
+                  - data
+                  properties:
+                    code:
+                      type: integer
+                      not:
+                        const: 0
+                    message:
+                      type: string
+                    data:
+                      type: 'null'
+              examples:
+                success:
+                  value:
+                    code: 0
+                    message: success
+                    data:
+                      appId: knowledge
+                      added: true
+                failure:
+                  value:
+                    code: 30003
+                    message: 應用已下架
+                    data: null
+        '401':
+          description: 憑證失效
+        '403':
+          description: 禁止操作
+        5XX:
+          description: 服務異常
+        '409':
+          description: 同鍵不同內容
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /api/app/v1/launch:
+    post:
+      summary: 啟動應用
+      description: 每次點開 Plugin。再次驗權。Native 限定核准來源並檢查實際能力。一次性票據限該應用，禁止放入 URL。
+      operationId: appLaunch
+      security:
+      - bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                appId:
+                  type: string
+                appVersion:
+                  type: string
+                bridgeVersion:
+                  type: string
+                deviceId:
+                  type: string
+              required:
+              - appId
+              - appVersion
+              - bridgeVersion
+            example:
+              appId: knowledge
+              appVersion: 1.0.0
+              bridgeVersion: 1.0.0
+              deviceId: dev-01
+      responses:
+        '200':
+          description: 判斷 code
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      const: 0
+                    message:
+                      type: string
+                    data:
+                      type: object
+                      properties:
+                        entryUrl:
+                          type: string
+                        grantedCapabilities:
+                          type: array
+                          items:
+                            type: string
+                        launchTicket:
+                          type: string
+                        expiresIn:
+                          type: integer
+                      required:
+                      - entryUrl
+                      - grantedCapabilities
+                      - launchTicket
+                      - expiresIn
+                  required:
+                  - code
+                  - message
+                  - data
+                - type: object
+                  required:
+                  - code
+                  - message
+                  - data
+                  properties:
+                    code:
+                      type: integer
+                      not:
+                        const: 0
+                    message:
+                      type: string
+                    data:
+                      type: 'null'
+              examples:
+                success:
+                  value:
+                    code: 0
+                    message: success
+                    data:
+                      entryUrl: https://apps.example.com/knowledge
+                      grantedCapabilities:
+                      - display
+                      launchTicket: demo-ticket
+                      expiresIn: 60
+                failure:
+                  value:
+                    code: 30004
+                    message: 版本或能力不符
+                    data: null
+        '401':
+          description: 憑證失效
+        '403':
+          description: 禁止操作
+        5XX:
+          description: 服務異常
+  /api/session/v1/create:
+    post:
+      summary: 建立翻譯任務
+      description: 開始翻譯前。一台手機同時一個前景任務。回傳確認的音訊格式，未取得 ready 不送音訊。
+      operationId: sessionCreate
+      security:
+      - bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                appId:
+                  type: string
+                deviceId:
+                  type: string
+                sourceLanguage:
+                  type: string
+                targetLanguage:
+                  type: string
+                audio:
+                  type: object
+                  properties:
+                    encoding:
+                      type: string
+                      enum:
+                      - PCM_S16LE
+                    sampleRateHz:
+                      type: integer
+                      enum:
+                      - 16000
+                    channels:
+                      type: integer
+                      enum:
+                      - 1
+                    frameMs:
+                      type: integer
+                      enum:
+                      - 40
+                  required:
+                  - encoding
+                  - sampleRateHz
+                  - channels
+                  - frameMs
+              required:
+              - appId
+              - deviceId
+              - sourceLanguage
+              - targetLanguage
+              - audio
+            example:
+              appId: translation
+              deviceId: dev-01
+              sourceLanguage: ja
+              targetLanguage: zh-Hant
+              audio: &id003
+                encoding: PCM_S16LE
+                sampleRateHz: 16000
+                channels: 1
+                frameMs: 40
+      responses:
+        '200':
+          description: 判斷 code
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      const: 0
+                    message:
+                      type: string
+                    data:
+                      type: object
+                      properties:
+                        sessionId:
+                          type: string
+                        streamPath:
+                          type: string
+                        audio:
+                          type: object
+                          properties:
+                            encoding:
+                              type: string
+                              enum:
+                              - PCM_S16LE
+                            sampleRateHz:
+                              type: integer
+                              enum:
+                              - 16000
+                            channels:
+                              type: integer
+                              enum:
+                              - 1
+                            frameMs:
+                              type: integer
+                              enum:
+                              - 40
+                          required:
+                          - encoding
+                          - sampleRateHz
+                          - channels
+                          - frameMs
+                      required:
+                      - sessionId
+                      - streamPath
+                      - audio
+                  required:
+                  - code
+                  - message
+                  - data
+                - type: object
+                  required:
+                  - code
+                  - message
+                  - data
+                  properties:
+                    code:
+                      type: integer
+                      not:
+                        const: 0
+                    message:
+                      type: string
+                    data:
+                      type: 'null'
+              examples:
+                success:
+                  value:
+                    code: 0
+                    message: success
+                    data:
+                      sessionId: session-01
+                      streamPath: /api/realtime/v1/stream
+                      audio: *id003
+                failure:
+                  value:
+                    code: 40001
+                    message: 音訊格式不支援
+                    data: null
+        '401':
+          description: 憑證失效
+        '403':
+          description: 禁止操作
+        5XX:
+          description: 服務異常
+        '409':
+          description: 同鍵不同內容
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /api/session/v1/close:
+    post:
+      summary: 結束任務
+      description: 停止、切換或異常中斷。先停收音，關閉連線後釋放任務。重複關閉回成功，斷線未關閉時服務端 60 秒後回收。
+      operationId: sessionClose
+      security:
+      - bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                sessionId:
+                  type: string
+                reason:
+                  type: string
+                  enum:
+                  - USER_STOP
+                  - SWITCH
+                  - ERROR
+              required:
+              - sessionId
+              - reason
+            example:
+              sessionId: session-01
+              reason: USER_STOP
+      responses:
+        '200':
+          description: 判斷 code
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      const: 0
+                    message:
+                      type: string
+                    data:
+                      type: object
+                      properties:
+                        sessionId:
+                          type: string
+                        status:
+                          type: string
+                          enum:
+                          - CLOSED
+                      required:
+                      - sessionId
+                      - status
+                  required:
+                  - code
+                  - message
+                  - data
+                - type: object
+                  required:
+                  - code
+                  - message
+                  - data
+                  properties:
+                    code:
+                      type: integer
+                      not:
+                        const: 0
+                    message:
+                      type: string
+                    data:
+                      type: 'null'
+              examples:
+                success:
+                  value:
+                    code: 0
+                    message: success
+                    data:
+                      sessionId: session-01
+                      status: CLOSED
+                failure:
+                  value:
+                    code: 40003
+                    message: 任務不存在
+                    data: null
+        '401':
+          description: 憑證失效
+        '403':
+          description: 禁止操作
+        5XX:
+          description: 服務異常
+        '409':
+          description: 同鍵不同內容
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /api/log/v1/report:
+    post:
+      summary: 回報異常
+      description: 發生可診斷異常時。按 eventId 去重。不上傳原始音訊、問答文字或憑證。失敗不阻塞使用者。
+      operationId: logReport
+      security:
+      - bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                eventId:
+                  type: string
+                occurredAt:
+                  type: string
+                  format: date-time
+                appVersion:
+                  type: string
+                errorCode:
+                  type: string
+                deviceId:
+                  type: string
+              required:
+              - eventId
+              - occurredAt
+              - appVersion
+              - errorCode
+            example:
+              eventId: evt-01
+              occurredAt: '2026-12-24T08:00:00Z'
+              appVersion: 1.0.0
+              errorCode: BLE_LOST
+              deviceId: dev-01
+      responses:
+        '200':
+          description: 判斷 code
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      const: 0
+                    message:
+                      type: string
+                    data:
+                      type: object
+                      properties:
+                        accepted:
+                          type: boolean
+                      required:
+                      - accepted
+                  required:
+                  - code
+                  - message
+                  - data
+                - type: object
+                  required:
+                  - code
+                  - message
+                  - data
+                  properties:
+                    code:
+                      type: integer
+                      not:
+                        const: 0
+                    message:
+                      type: string
+                    data:
+                      type: 'null'
+              examples:
+                success:
+                  value:
+                    code: 0
+                    message: success
+                    data:
+                      accepted: true
+                failure:
+                  value:
+                    code: 50001
+                    message: 事件格式無效
+                    data: null
+        '401':
+          description: 憑證失效
+        '403':
+          description: 禁止操作
+        5XX:
+          description: 服務異常
+        '409':
+          description: 同鍵不同內容
+      parameters:
+      - in: header
+        name: Idempotency-Key
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /api/firmware/v1/check:
+    post:
+      summary: 韌體策略
+      description: 已連線且可取得韌體版本時。只查詢升級建議。無更新時省略 targetVersion，實際升級另由廠商能力決定。
+      operationId: firmwareCheck
+      security:
+      - bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                deviceId:
+                  type: string
+                firmwareVersion:
+                  type: string
+              required:
+              - deviceId
+              - firmwareVersion
+            example:
+              deviceId: dev-01
+              firmwareVersion: 1.0.0
+      responses:
+        '200':
+          description: 判斷 code
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - type: object
+                  properties:
+                    code:
+                      type: integer
+                      const: 0
+                    message:
+                      type: string
+                    data:
+                      type: object
+                      properties:
+                        updateAvailable:
+                          type: boolean
+                        targetVersion:
+                          type: string
+                      required:
+                      - updateAvailable
+                  required:
+                  - code
+                  - message
+                  - data
+                - type: object
+                  required:
+                  - code
+                  - message
+                  - data
+                  properties:
+                    code:
+                      type: integer
+                      not:
+                        const: 0
+                    message:
+                      type: string
+                    data:
+                      type: 'null'
+              examples:
+                success:
+                  value:
+                    code: 0
+                    message: success
+                    data:
+                      updateAvailable: true
+                      targetVersion: 1.1.0
+                failure:
+                  value:
+                    code: 60001
+                    message: 此機型尚無策略
+                    data: null
+        '401':
+          description: 憑證失效
+        '403':
+          description: 禁止操作
+        5XX:
+          description: 服務異常

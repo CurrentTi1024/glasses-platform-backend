@@ -1,0 +1,135 @@
+asyncapi: 2.6.0
+info:
+  title: Native WSS
+  version: 0.1.0
+  description: Native perspective. Authorization Bearer at handshake.
+channels:
+  /api/realtime/v1/stream:
+    publish:
+      message:
+        oneOf:
+        - contentType: application/json
+          payload:
+            type: object
+            properties:
+              type:
+                type: string
+                enum:
+                - start
+              sessionId:
+                type: string
+            required:
+            - type
+            - sessionId
+          examples:
+          - payload:
+              type: start
+              sessionId: session-01
+        - contentType: application/octet-stream
+          payload:
+            type: string
+            format: binary
+          description: PCM_S16LE mono 16000 Hz, 40 ms, 1280 bytes
+    subscribe:
+      message:
+        oneOf:
+        - contentType: application/json
+          payload:
+            type: object
+            properties:
+              type:
+                type: string
+                enum:
+                - ready
+              sessionId:
+                type: string
+            required:
+            - type
+            - sessionId
+          examples:
+          - payload:
+              type: ready
+              sessionId: session-01
+        - contentType: application/json
+          payload:
+            type: object
+            properties:
+              type:
+                type: string
+                enum:
+                - translation.partial
+              sessionId:
+                type: string
+              segmentId:
+                type: string
+              sequence:
+                type: integer
+              translatedText:
+                type: string
+            required:
+            - type
+            - sessionId
+            - segmentId
+            - sequence
+            - translatedText
+          examples:
+          - payload:
+              type: translation.partial
+              sessionId: session-01
+              segmentId: seg-1
+              sequence: 1
+              translatedText: 早
+        - contentType: application/json
+          payload:
+            type: object
+            properties:
+              type:
+                type: string
+                enum:
+                - translation.final
+              sessionId:
+                type: string
+              segmentId:
+                type: string
+              sequence:
+                type: integer
+              translatedText:
+                type: string
+            required:
+            - type
+            - sessionId
+            - segmentId
+            - sequence
+            - translatedText
+          examples:
+          - payload:
+              type: translation.final
+              sessionId: session-01
+              segmentId: seg-1
+              sequence: 2
+              translatedText: 早安
+        - contentType: application/json
+          payload:
+            type: object
+            properties:
+              type:
+                type: string
+                enum:
+                - error
+              sessionId:
+                type: string
+              code:
+                type: integer
+              message:
+                type: string
+            required:
+            - type
+            - sessionId
+            - code
+            - message
+          examples:
+          - payload:
+              type: error
+              sessionId: session-01
+              code: 40002
+              message: 任務已失效
