@@ -10,7 +10,7 @@ SSO、平台前後端、物件儲存是三個權責邊界；本設計不把本�
 | [tables.md](tables.md) | 八張 PostgreSQL 業務表：欄位、型別、關聯、約束、索引 |
 | [identity-and-permissions.md](identity-and-permissions.md) | 公司 SSO 身分欄位、部門授權、管理員與 Native 權限 |
 | [storage.md](storage.md) | MinIO 圖示上傳、PG 指標更新、清理與錯誤 |
-| [001_init.sql](../../migrations/001_init.sql) | 明確執行的一次性 PostgreSQL migration |
+| [001_init.sql](../../migrations/001_init.sql) | PostgreSQL canonical DDL；Python 以 Alembic `upgrade head` 進版（[revision](../../migrations/versions/001_initial_schema.py)） |
 | [verify_001.sql](../../migrations/verify_001.sql) | 只在空白隔離資料庫執行的約束驗證（交易回滾） |
 
 ## 全貌

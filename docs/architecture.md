@@ -26,7 +26,7 @@ flowchart LR
     M <-->|受控 JS Bridge| K
     M <-->|受控 JS Bridge| T
     M <-->|Native HTTP / WSS| B[glasses-platform-backend]
-    F[glasses-platform-frontend<br/>管理介面] <-->|六支管理 API v0.1| B
+    F[glasses-platform-frontend<br/>管理介面] <-->|七支管理 API v0.2| B
     K <-->|知識庫業務 API：待確認| B
     T <-->|翻譯業務操作：待確認| B
     B <-->|Adapters| E[既有企業服務]
@@ -35,7 +35,7 @@ flowchart LR
 ## 唯一契約
 
 - `contracts/openapi.yaml`、`contracts/realtime.yaml`、`contracts/Glasses_Native_API_v0.1.md`：原始 Native–Platform v0.1，保留原檔與版本，此倉是唯一權威來源。
-- 管理 API：`contracts/admin/openapi.yaml`、原始 MD/Mock，是前後端共同契約，六支已完成本機 Development 實作。
+- 管理 API：`contracts/admin/openapi.yaml`、原始 MD/Mock，是前後端共同契約，七支已完成本機 Development 實作。
 - Bridge、知識庫業務 API、Web launchTicket 的兌換方式：另行共同確認，未定案不擅自新增或複製契約。
 - 需要共享 JS Bridge client 時，先確認 Bridge 契約及實際共用需求，再考慮獨立版本化套件；首期不新開倉、不先抽象多餘 SDK。
 
@@ -59,9 +59,9 @@ sequenceDiagram
     N->>W: 開啟核准測試入口
 ```
 
-目前後端原五個操作保留並新增原 Native v0.1 之 09 catalog，六支 Admin 操作透過共用 SQLite Development App Registry，已進行本機 HTTP 契約驗證。其他 10 個 Native HTTP 操作與 1 個 WSS 未實作；
+目前後端原五個操作保留並新增原 Native v0.1 之 09 catalog，Admin v0.2（六支 JSON 操作及一支 multipart uploadIcon）透過共用 PostgreSQL App Registry 與 MinIO 私有圖示物件儲存。其他 10 個 Native HTTP 操作與 1 個 WSS 未實作；
 真實 iOS、企業 SSO、MDM、眼鏡 SDK、公司持久化及業務 App 聯調尚未完成。管理 API 與 Native 查詢都讀取同一 registry。
-首期 Native–Platform 與管理六支接口先聯調；其他同事可獨立開發自己的 App。
+首期 Native–Platform 與管理七支接口先聯調；其他同事可獨立開發自己的 App。
 真實入口、證件與 SDK 需經核准開發環境驗證。
 
 ## 設計審查準則
@@ -76,3 +76,5 @@ sequenceDiagram
 8. 每次更改接口要更新規格與相應契約測試。
 9. 先驗正常流，再驗過期、重放、撤權、版本與失敗恢復。
 10. 機密不進 Git；明確分辨本機 mock、CI、真實環境驗收。
+
+後端採 Python 3.12 / FastAPI + SQLAlchemy AsyncEngine / asyncpg + Alembic。圖示用私有 MinIO；部署資料庫 migration 由獨立進版命令處理。

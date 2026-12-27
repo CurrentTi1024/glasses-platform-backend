@@ -1,4 +1,4 @@
-"""Live Kestrel HTTP contract tests, not a mocked API client."""
+"""Live Uvicorn HTTP contract tests, not a mocked API client."""
 import contextlib
 from concurrent.futures import ThreadPoolExecutor
 import json
@@ -12,15 +12,22 @@ import time
 import unittest
 import urllib.error
 import urllib.request
+import uuid
+import io
+import boto3
+import psycopg
+from psycopg import sql
+from PIL import Image
 
 import jsonschema
 import yaml
+import sys
+from sqlalchemy.engine import URL
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-DLL = ROOT / "src/bin/Release/net10.0/Platform.dll"
+ENTRYPOINT = ROOT / "app/main.py"
 SCHEMA = yaml.safe_load((ROOT / "contracts/openapi.yaml").read_text(encoding="utf-8"))
 ADMIN_SCHEMA = yaml.safe_load((ROOT / "contracts/admin/openapi.yaml").read_text(encoding="utf-8"))
-DOTNET = os.environ.get("DOTNET_BIN", "dotnet")
 AUTH = "/api/auth/v1/exchange"
 VERSION = "/api/version/v1/check"
 BOOTSTRAP = "/api/config/v1/bootstrap"
@@ -43,24 +50,46 @@ def wait_for(predicate, timeout=8):
 
 def env_for(environment, enabled):
     env = {
-        key: value for key, value in os.environ.items()
-        if key not in ("ASPNETCORE_ENVIRONMENT", "DOTNET_ENVIRONMENT")
-        and not key.lower().startswith("developmentfixture__")
+        key:value for key,value in os.environ.items()
+        if key not in ("APP_ENV","DEV_FIXTURE_ENABLED","DEV_ADMIN_ENABLED","DEV_FIXTURE_CONFIG_PATH")
     }
-    return env | {
-        "ASPNETCORE_ENVIRONMENT": environment,
-        "DOTNET_ENVIRONMENT": environment,
-        "DevelopmentFixture__Enabled": "true" if enabled else "false",
-    }
+    return env|{"APP_ENV":environment.lower(),"DEV_FIXTURE_ENABLED":"true" if enabled else "false"}
+
+def database_url(dsn):
+    args=psycopg.conninfo.conninfo_to_dict(dsn)
+    return URL.create("postgresql+asyncpg",username=args.get("user"),password=args.get("password"),
+        host=args.get("host"),port=int(args.get("port",5432)),database=args.get("dbname")).render_as_string(hide_password=False)
 
 
 class FixtureServer:
-    def __init__(self, changes=None):
+    def __init__(self, changes=None, shared=None):
+        changes = dict(changes or {})
+        assert os.environ.get("GLASSES_ALLOW_DEVELOPMENT_SMOKE") == "true", "Explicit isolated test configuration required"
+        self.owner = shared is None
+        self.pg_admin = os.environ["GLASSES_TEST_PG_DSN"]
+        self.dbname = shared.dbname if shared else "glasses_test_" + uuid.uuid4().hex[:16]
+        self.dsn = shared.dsn if shared else psycopg.conninfo.make_conninfo(self.pg_admin, dbname=self.dbname)
+        self.connection = database_url(self.dsn)
+        self.bucket = shared.bucket if shared else self.dbname.replace("_","-")
+        endpoint=os.environ["MINIO_ENDPOINT"]
+        assert "127.0.0.1" in self.pg_admin and "127.0.0.1" in self.connection and endpoint.startswith("http://127.0.0.1:")
+        self.s3 = boto3.client("s3",endpoint_url=endpoint,aws_access_key_id=os.environ["MINIO_ACCESS_KEY"],
+            aws_secret_access_key=os.environ["MINIO_SECRET_KEY"],region_name="us-east-1")
+        if self.owner:
+            with psycopg.connect(self.pg_admin,autocommit=True) as db:
+                db.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(self.dbname)))
+            subprocess.run([sys.executable,"-m","alembic","upgrade","head"],cwd=ROOT,env=os.environ|{"DATABASE_URL":self.connection},check=True,capture_output=True,text=True)
+            self.s3.create_bucket(Bucket=self.bucket)
+            self.db("INSERT INTO glasses.app_version_policies(platform,min_app_version,latest_app_version,updated_by) VALUES('IOS',%s,%s,'test-admin')",
+                    (changes.pop("MinAppVersion","1.0.0"),changes.pop("LatestAppVersion","1.1.0")))
+            if changes.pop("SeedKnowledge",True):
+                self.seed(changes.pop("AppEnabled",True))
+        changes.pop("SeedKnowledge",None)
+        changes.pop("AppEnabled",None)
         self.temp = tempfile.TemporaryDirectory(prefix="tglasses-platform-test-")
         self.content = pathlib.Path(self.temp.name)
-        for name in ("appsettings.json", "appsettings.Development.json"):
-            shutil.copyfile(ROOT / "src" / name, self.content / name)
-        self.config = self.content / "appsettings.Development.json"
+        self.config = self.content / "dev_fixture.json"
+        self.config.write_text("{}",encoding="utf-8")
         if changes:
             self.update(changes)
 
@@ -69,10 +98,10 @@ class FixtureServer:
             self.port = port.getsockname()[1]
         self.log = (self.content / "server.log").open("w+")
         self.proc = subprocess.Popen(
-            [DOTNET, str(DLL), "--urls", f"http://127.0.0.1:{self.port}", "--contentRoot", str(self.content)],
+            [sys.executable,"-m","uvicorn","app.main:app","--host","127.0.0.1","--port",str(self.port),"--no-proxy-headers"],
             stdout=self.log,
             stderr=subprocess.STDOUT,
-            env=env_for("Development", True),
+            cwd=ROOT,env=env_for("Development",True)|{"DATABASE_URL":self.connection,"MINIO_BUCKET":self.bucket,"DEV_FIXTURE_CONFIG_PATH":str(self.config)},
         )
         try:
             wait_for(self._ready)
@@ -82,6 +111,39 @@ class FixtureServer:
             print(self.log.read())
             self.close()
             raise
+
+    def db(self, query, params=(), fetch=False):
+        with psycopg.connect(self.dsn) as conn:
+            with conn.cursor() as cur:
+                cur.execute(query, params if params else None)
+                return cur.fetchall() if fetch else None
+
+    def grant(self, app_id="knowledge", join=True):
+        self.db("INSERT INTO glasses.app_access_rules(app_id,principal_type,principal_id,created_by) VALUES(%s,'USER','u-01','test-admin') ON CONFLICT DO NOTHING",(app_id,))
+        if join:self.db("INSERT INTO glasses.user_apps(user_id,app_id) VALUES('u-01',%s) ON CONFLICT DO NOTHING",(app_id,))
+
+    def revoke(self, app_id="knowledge"):
+        self.db("DELETE FROM glasses.app_access_rules WHERE app_id=%s",(app_id,))
+
+    @staticmethod
+    def icon():
+        target=io.BytesIO()
+        Image.new("RGB",(32,32),(64,160,220)).save(target,"PNG")
+        return target.getvalue()
+
+    def seed(self, enabled):
+        key="glasses/apps/knowledge/icons/"+uuid.uuid4().hex+".png"
+        self.s3.put_object(Bucket=self.bucket,Key=key,Body=self.icon(),ContentType="image/png")
+        self.db("INSERT INTO glasses.apps(app_id,app_name,icon_object_key,entry_url,min_bridge_version,required_capabilities,status,created_by,updated_by) VALUES('knowledge','企業知識庫',%s,'https://apps.example.com/knowledge','1.0.0',ARRAY['display'],%s,'test-admin','test-admin')",(key,"PUBLISHED" if enabled else "DRAFT"))
+        self.grant()
+
+    def upload(self,row,data=None):
+        boundary="test"+uuid.uuid4().hex
+        payload=(f"--{boundary}\r\nContent-Disposition: form-data; name=\"appId\"\r\n\r\n{row['appId']}\r\n"
+                 f"--{boundary}\r\nContent-Disposition: form-data; name=\"expectedRevision\"\r\n\r\n{row['revision']}\r\n"
+                 f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"icon.png\"\r\nContent-Type: image/png\r\n\r\n").encode()
+        payload+=(self.icon() if data is None else data)+f"\r\n--{boundary}--\r\n".encode()
+        return self.call("/api/admin-app/v1/uploadIcon",raw=payload,extra_headers={"Content-Type":"multipart/form-data; boundary="+boundary})
 
     def _ready(self):
         if self.proc.poll() is not None:
@@ -94,7 +156,7 @@ class FixtureServer:
 
     def update(self, changes):
         content = json.loads(self.config.read_text(encoding="utf-8"))
-        content["DevelopmentFixture"].update(changes)
+        content.update(changes)
         pending = self.config.with_suffix(".new")
         pending.write_text(json.dumps(content), encoding="utf-8")
         pending.replace(self.config)
@@ -105,7 +167,7 @@ class FixtureServer:
             headers["Authorization"] = "Bearer " + token
         data = None
         if raw is not None or body is not ABSENT:
-            headers["Content-Type"] = "application/json"
+            headers.setdefault("Content-Type", "application/json")
             data = raw if raw is not None else json.dumps(body).encode("utf-8")
         request = urllib.request.Request(
             f"http://127.0.0.1:{self.port}{path}", data=data, headers=headers, method=method
@@ -141,6 +203,12 @@ class FixtureServer:
                 self.proc.wait()
         self.log.close()
         self.temp.cleanup()
+        if self.owner:
+            with psycopg.connect(self.pg_admin,autocommit=True) as db:
+                db.execute(sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(self.dbname)))
+            for page in self.s3.get_paginator("list_objects_v2").paginate(Bucket=self.bucket):
+                for entry in page.get("Contents",[]): self.s3.delete_object(Bucket=self.bucket,Key=entry["Key"])
+            self.s3.delete_bucket(Bucket=self.bucket)
 
 
 class PhaseOne(unittest.TestCase):
@@ -200,7 +268,7 @@ class PhaseOne(unittest.TestCase):
         # Registry is now persisted and shared. Rename via Admin rather than a
         # duplicate mutable config field, then verify same Native contract behavior.
         detail = self.assert_success(server.call("/api/admin-app/v1/detail", {"appId": "knowledge"}))
-        update = {k: detail[k] for k in ("appId", "appName", "iconUrl", "entryUrl", "minBridgeVersion", "requiredCapabilities")}
+        update = {k: detail[k] for k in ("appId", "appName", "entryUrl", "minBridgeVersion", "requiredCapabilities")}
         self.assert_success(server.call("/api/admin-app/v1/update", update | {"appName": "新版企業知識庫", "expectedRevision": detail["revision"]}))
         wait_for(lambda: self.assert_success(server.call(MINE, {}, token))["apps"][0]["appName"] == "新版企業知識庫")
 
@@ -210,7 +278,7 @@ class PhaseOne(unittest.TestCase):
         item = self.assert_success(server.call(MINE, {}, token))["apps"][0]
         request = {"appId": item["appId"], "appVersion": "1.0.0", "bridgeVersion": "1.0.0"}
         self.assert_success(server.call(LAUNCH, request, token))
-        server.update({"AppGranted": False})
+        server.revoke()
         wait_for(lambda: self.assert_success(server.call(MINE, {}, token))["apps"] == [])
         self.assertEqual(403, server.call(LAUNCH, request, token)[0])
         bootstrap = self.assert_success(server.call(BOOTSTRAP, {"appVersion": "1.0.0", "bridgeVersion": "1.0.0"}, token))
@@ -234,6 +302,7 @@ class PhaseOne(unittest.TestCase):
             self.assert_failure(server.call(AUTH, AUTH_REQUEST | {key: "wrong"}), 10001)
         self.assertEqual(401, server.call(MINE, {})[0])
         self.assertEqual(401, server.call(MINE, {}, "wrong-token")[0])
+        self.assertEqual(403, server.call(AUTH, AUTH_REQUEST,extra_headers={"Host":"rebinding.example.org"})[0])
         token = server.exchange()["accessToken"]
         self.assert_failure(server.call(AUTH, AUTH_REQUEST), 10001)
         self.assert_success(server.call(MINE, {}, token))
@@ -288,22 +357,37 @@ class PhaseOne(unittest.TestCase):
         self.assertEqual(403, server.call(LAUNCH, {"appId": "knowledge", "appVersion": "1.0.0", "bridgeVersion": "1.0.0"}, token)[0])
         self.assert_failure(server.call(BOOTSTRAP, {"appVersion": "1.0.0", "bridgeVersion": "invalid"}, token), 11001)
 
+    def test_unversioned_and_wrong_alembic_head_cannot_start(self):
+        server=self.start()
+        def reject():
+            process=subprocess.run([sys.executable,"-m","uvicorn","app.main:app","--host","127.0.0.1","--port","0","--no-proxy-headers"],
+                cwd=ROOT,capture_output=True,text=True,timeout=8,
+                env=env_for("Development",True)|{"DATABASE_URL":server.connection,"MINIO_BUCKET":server.bucket})
+            self.assertNotEqual(process.returncode,0)
+            self.assertIn("Expected Alembic revision 001 is not installed.",process.stderr)
+        server.db("DELETE FROM public.alembic_version")
+        reject()
+        server.db("INSERT INTO public.alembic_version(version_num) VALUES('000')")
+        reject()
+        server.db("DROP TABLE public.alembic_version")
+        reject()
+
     def test_mock_cannot_start_with_production_or_without_explicit_opt_in(self):
         for env_name, enabled in (("Production", True), ("Development", False)):
             with self.subTest(environment=env_name, opt_in=enabled):
                 with tempfile.TemporaryDirectory(prefix="tglasses-startup-test-") as cwd:
                     process = subprocess.run(
-                        [DOTNET, str(DLL), "--contentRoot", cwd],
+                        [sys.executable,"-m","uvicorn","app.main:app","--host","127.0.0.1","--port","0","--no-proxy-headers"],
                         capture_output=True,
                         text=True,
                         env=env_for(env_name, enabled),
                         timeout=5,
                     )
                 self.assertNotEqual(0, process.returncode)
-                self.assertIn("opt-in Development fixture only", process.stderr)
+                self.assertIn("Opt-in Development fixture only", process.stderr)
 
 
 if __name__ == "__main__":
-    if not DLL.exists():
-        raise SystemExit("Build the Release Platform first: dotnet build src/Platform.csproj -c Release")
+    if not ENTRYPOINT.exists():
+        raise SystemExit("Python Platform entrypoint missing.")
     unittest.main(verbosity=2)
