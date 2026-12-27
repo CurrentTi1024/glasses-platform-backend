@@ -32,3 +32,41 @@ MinIO 由 operator 在 Console 或 `mc mb` 建立專屬私有 bucket；本服務
 公司環境改 secret/host 即可連已部署 PG、MinIO，正式應用連線應採 PostgreSQL SSL 驗證（已配置 CA/hostname；SQLAlchemy asyncpg URL 使用 ?ssl=verify-full，憑證信任與主機名稱須由部署環境核對），MinIO HTTPS。尚未完成可信 SSO 入口前一律 fail closed；禁止把 fixture 暴露到 LAN 或以反代繞過 loopback限制。原 Native 票據僅合成占位，非正式可兌換憑證。
 
 MinIO icon 替換先 PUT 新 key、後短 PG transaction CAS；沒有跨兩套服務的原子交易。API 不立即刪除舊 key 或不確定提交結果的新 key，避免刪除成功生效的圖片。離線清理者在大於最長 upload/commit/簽名 TTL 的保守 grace（例如 24h，按生產驗證）後，再查 PG 當前全部指標及確認 DB 可用，僅刪除未引用物件；DB 查詢失敗則跳過。此期不自動部署 GC job。
+
+
+## GitHub Actions 共用 storage fixture
+
+公開 Quay MinIO image pull 曾回 401；CI 不再依賴該 image。Backend 與 Frontend
+在 GitHub runner 使用 `actions/setup-go@v5`、Go **1.24.7**，執行同一入口：
+
+```yaml
+- uses: actions/setup-go@v5
+  with:
+    go-version: "1.24.7"
+    cache: false
+- run: bash deploy/ci-storage.sh start   # Frontend 已 checkout backend 時改為 backend/deploy/ci-storage.sh
+# 在獨立步驟執行 API / browser 測試
+- if: always()
+  run: bash deploy/ci-storage.sh stop
+```
+
+腳本只在 GitHub Actions runner 啟動；先將隨機憑證 masked 並寫入
+`GITHUB_ENV`，用唯一 `COMPOSE_PROJECT_NAME` 管理 PostgreSQL container，
+Compose 只啟動 postgres。MinIO 官方 release tag
+`RELEASE.2025-09-07T16-13-09Z` 對應 commit
+`07c3a429bfed433e49018cb0f78a52145d4bedeb`，在 runner temp checkout，
+校驗 commit 後以 Go 編譯**未修改 upstream 原始碼**，直接於 127.0.0.1:59000
+啟動（不使用本地 source loopback patch）。正式 CI 仍需實際通過才算未修改官方版本驗收。
+
+後續 steps 自動取得 `DATABASE_URL`（glasses database）、
+`GLASSES_TEST_PG_DSN`（postgres 管理 database）、`MINIO_ENDPOINT`、
+`MINIO_PUBLIC_ENDPOINT`、`MINIO_ACCESS_KEY`、`MINIO_SECRET_KEY`、
+`POSTGRES_USER`、`POSTGRES_PASSWORD`、`COMPOSE_PROJECT_NAME`、
+`GLASSES_ALLOW_DEVELOPMENT_SMOKE`。Frontend 自己設定合成測試桶名及明確
+Development flags，執行 Alembic 並建立測試 bucket。使用同一 Compose 檔的 psql
+指令會自動使用該 project，不能另外自行命名 project。始終以 `always()`
+清理同一個測試 project、MinIO process 與 disposable runner temp。
+
+本機 Compose 仍可設定 `MINIO_IMAGE`（核准可拉取的官方 MinIO mirror/tag）；
+不因 CI 改變公司既有 PostgreSQL/MinIO 的連接方式。若官方 PostgreSQL image
+亦無法拉取，CI 會明確失敗，不回退到 mock 或不同資料庫。

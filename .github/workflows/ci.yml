@@ -8,6 +8,7 @@ permissions:
 jobs:
   contract:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -16,31 +17,12 @@ jobs:
       - run: pip install -r requirements.lock -r tests/requirements.txt -r tests/requirements.storage.txt -r contracts/admin/requirements.txt
       - run: python contracts/admin/validate_contract.py
       - run: python -m compileall -q app migrations tests
-      - name: Prepare isolated PostgreSQL and MinIO
-        run: |
-          pgpassword=$(openssl rand -hex 18)
-          minioaccess="test-$(openssl rand -hex 8)"
-          miniosecret=$(openssl rand -hex 24)
-          echo "::add-mask::$pgpassword"
-          echo "::add-mask::$minioaccess"
-          echo "::add-mask::$miniosecret"
-          export POSTGRES_USER=glasses_test POSTGRES_PASSWORD="$pgpassword" MINIO_ACCESS_KEY="$minioaccess" MINIO_SECRET_KEY="$miniosecret"
-          docker compose -f deploy/compose.storage.yaml up -d
-          for i in $(seq 1 60); do
-            if docker compose -f deploy/compose.storage.yaml exec -T postgres pg_isready -U glasses_test -d postgres && curl --fail --silent http://127.0.0.1:59000/minio/health/live; then break; fi
-            sleep 2
-          done
-          docker compose -f deploy/compose.storage.yaml exec -T postgres pg_isready -U glasses_test -d postgres
-          curl --fail http://127.0.0.1:59000/minio/health/live
-          {
-            echo "POSTGRES_USER=glasses_test"
-            echo "POSTGRES_PASSWORD=$pgpassword"
-            echo "MINIO_ACCESS_KEY=$minioaccess"
-            echo "MINIO_SECRET_KEY=$miniosecret"
-            echo "GLASSES_ALLOW_DEVELOPMENT_SMOKE=true"
-            echo "GLASSES_TEST_PG_DSN=postgresql://glasses_test:$pgpassword@127.0.0.1:55432/postgres"
-            echo "MINIO_ENDPOINT=http://127.0.0.1:59000"
-          } >> "$GITHUB_ENV"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24.7"
+          cache: false
+      - name: Prepare isolated PostgreSQL and unmodified official MinIO
+        run: bash deploy/ci-storage.sh start
       - run: python -m unittest discover -s tests -p 'test_*.py' -v
       - name: Verify migration and signed icon roundtrip
         run: |
@@ -52,4 +34,4 @@ jobs:
           docker compose -f deploy/compose.storage.yaml exec -T postgres psql -U glasses_test -d glasses_smoke -v ON_ERROR_STOP=1 < migrations/verify_001.sql
           python tests/pg_icon_smoke.py
       - if: always()
-        run: docker compose -f deploy/compose.storage.yaml down -v
+        run: bash deploy/ci-storage.sh stop
