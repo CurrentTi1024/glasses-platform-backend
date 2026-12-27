@@ -1,0 +1,1108 @@
+openapi: 3.1.0
+info:
+  title: Glasses Platform Admin API
+  version: 0.1.0
+  description: Platform 管理端首期應用管理契約。公司 SSO 必須驗證；登入傳輸/信任邊界待公司環境確認，不以虛構 Bearer 或 Cookie
+    schema 代替。Native API v0.1 保持原樣。所有範例使用合成資料。
+servers:
+- url: /
+  description: 同源 Gateway，由各環境配置
+x-sso-authentication: required; trusted company SSO identity; transport TBD; no unauthenticated
+  production mode
+paths:
+  /api/admin/v1/context:
+    post:
+      operationId: context
+      summary: 取得登入人與管理權限
+      description: 須經公司 SSO；具體 Gateway 憑證交換方式待公司確認。
+      x-required-permission:
+      - APP_READ
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EmptyRequest'
+            example: {}
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContextResponse'
+              examples:
+                success:
+                  value:
+                    code: 0
+                    message: success
+                    data:
+                      userId: test-admin
+                      displayName: 測試管理員
+                      permissions:
+                      - APP_READ
+                      - APP_WRITE
+                      capabilityOptions:
+                      - value: display
+                        label: 文字顯示
+                      - value: microphone
+                        label: 麥克風
+                      defaultIconUrl: https://apps.example.com/icons/default.svg
+        '400':
+          description: 請求格式不符
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Error'
+                - properties:
+                    code:
+                      enum:
+                      - 31000
+              examples:
+                malformed:
+                  value:
+                    code: 31000
+                    message: Invalid request parameters.
+                    data: null
+        '401':
+          description: 尚未通過公司 SSO
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Error'
+                - properties:
+                    code:
+                      enum:
+                      - 31001
+              examples:
+                unauthenticated:
+                  value:
+                    code: 31001
+                    message: Sign-in required.
+                    data: null
+        '403':
+          description: 沒有操作權限
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Error'
+                - properties:
+                    code:
+                      enum:
+                      - 31002
+              examples:
+                forbidden:
+                  value:
+                    code: 31002
+                    message: Permission denied.
+                    data: null
+        '500':
+          description: 服務異常
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Error'
+                - properties:
+                    code:
+                      enum:
+                      - 31999
+              examples:
+                internal:
+                  value:
+                    code: 31999
+                    message: An unexpected error occurred.
+                    data: null
+  /api/admin-app/v1/list:
+    post:
+      operationId: list
+      summary: 應用清單
+      description: 須經公司 SSO；具體 Gateway 憑證交換方式待公司確認。
+      x-required-permission:
+      - APP_READ
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ListRequest'
+            example:
+              keyword: knowledge
+              page: 1
+              pageSize: 20
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListResponse'
+              examples:
+                success:
+                  value:
+                    code: 0
+                    message: success
+                    data:
+                      items:
+                      - appId: knowledge
+                        appName: 企業知識庫
+                        iconUrl: https://apps.example.com/icons/default.svg
+                        entryUrl: https://apps.example.com/knowledge
+                        minBridgeVersion: 1.0.0
+                        requiredCapabilities: &id001
+                        - display
+                        status: DRAFT
+                        revision: 1
+                        hasApprovedAudience: true
+                        updatedAt: '2026-12-27T07:00:01Z'
+                      total: 1
+                      page: 1
+                      pageSize: 20
+        '400':
+          description: 請求格式不符
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Error'
+                - properties:
+                    code:
+                      enum:
+                      - 31000
+              examples:
+                malformed:
+                  value:
+                    code: 31000
+                    message: Invalid request parameters.
+                    data: null
+        '401':
+          description: 尚未通過公司 SSO
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Error'
+                - properties:
+                    code:
+                      enum:
+                      - 31001
+              examples:
+                unauthenticated:
+                  value:
+                    code: 31001
+                    message: Sign-in required.
+                    data: null
+        '403':
+          description: 沒有操作權限
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Error'
+                - properties:
+                    code:
+                      enum:
+                      - 31002
+              examples:
+                forbidden:
+                  value:
+                    code: 31002
+                    message: Permission denied.
+                    data: null
+        '500':
+          description: 服務異常
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Error'
+                - properties:
+                    code:
+                      enum:
+                      - 31999
+              examples:
+                internal:
+                  value:
+                    code: 31999
+                    message: An unexpected error occurred.
+                    data: null
+  /api/admin-app/v1/detail:
+    post:
+      operationId: detail
+      summary: 應用詳細資料
+      description: 須經公司 SSO；具體 Gateway 憑證交換方式待公司確認。
+      x-required-permission:
+      - APP_READ
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DetailRequest'
+            example:
+              appId: knowledge
+      responses:
+        '200':
+          description: 成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AppResponse'
+              examples:
+                success:
+                  value:
+                    code: 0
+                    message: success
+                    data:
+                      appId: knowledge
+                      appName: 企業知識庫
+                      iconUrl: https://apps.example.com/icons/default.svg
+                      entryUrl: https://apps.example.com/knowledge
+                      minBridgeVersion: 1.0.0
+                      requiredCapabilities: *id001
+                      status: DRAFT
+                      revision: 1
+                      hasApprovedAudience: true
+                      updatedAt: '2026-12-27T07:00:01Z'
+        '400':
+          description: 請求格式不符
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Error'
+                - properties:
+                    code:
+                      enum:
+                      - 31000
+              examples:
+                malformed:
+                  value:
+                    code: 31000
+                    message: Invalid request parameters.
+                    data: null
+        '401':
+          description: 尚未通過公司 SSO
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Error'
+                - properties:
+                    code:
+                      enum:
+                      - 31001
+              examples:
+                unauthenticated:
+                  value:
+                    code: 31001
+                    message: Sign-in required.
+                    data: null
+        '403':
+          description: 沒有操作權限
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Error'
+                - properties:
+                    code:
+                      enum:
+                      - 31002
+              examples:
+                forbidden:
+                  value:
+                    code: 31002
+                    message: Permission denied.
+                    data: null
+        '500':
+          description: 服務異常
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Error'
+                - properties:
+                    code:
+                      enum:
+                      - 31999
+              examples:
+                internal:
+                  value:
+                    code: 31999
+                    message: An unexpected error occurred.
+                    data: null
+        '404':
+          description: 資源不存在
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Error'
+                - properties:
+                    code:
+                      enum:
+                      - 31003
+              examples:
+                notFound:
+                  value:
+                    code: 31003
+                    message: Application not found.
+                    data: null
+  /api/admin-app/v1/create:
+    post:
+      operationId: create
+      summary: 新增未上架應用
+      description: 須經公司 SSO；具體 Gateway 憑證交換方式待公司確認。
+      x-required-permission:
+      - APP_READ
+      - APP_WRITE
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateRequest'
+            example:
+              appId: knowledge
+              appName: 企業知識庫
+              entryUrl: https://apps.example.com/knowledge
+              minBridgeVersion: 1.0.0
+              requiredCapabilities: *id001
+      responses:
+        '200':
+          description: 成功或業務規則拒絕；必須先判斷 code
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/AppResponse'
+                - allOf:
+                  - $ref: '#/components/schemas/Error'
+                  - properties:
+                      code:
+                        enum:
+                        - 31006
+                        - 31009
+              examples:
+                success:
+                  value:
+                    code: 0
+                    message: success
+                    data:
+                      appId: knowledge
+                      appName: 企業知識庫
+                      iconUrl: https://apps.example.com/icons/default.svg
+                      entryUrl: https://apps.example.com/knowledge
+                      minBridgeVersion: 1.0.0
+                      requiredCapabilities: *id001
+                      status: DRAFT
+                      revision: 1
+                      hasApprovedAudience: true
+                      updatedAt: '2026-12-27T07:00:01Z'
+                url:
+                  value:
+                    code: 31006
+                    message: URL origin is not approved.
+                    data: null
+                capability:
+                  value:
+                    code: 31009
+                    message: Unsupported capability.
+                    data: null
+        '400':
+          description: 請求格式不符
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Error'
+                - properties:
+                    code:
+                      enum:
+                      - 31000
+              examples:
+                malformed:
+                  value:
+                    code: 31000
+                    message: Invalid request parameters.
+                    data: null
+        '401':
+          description: 尚未通過公司 SSO
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Error'
+                - properties:
+                    code:
+                      enum:
+                      - 31001
+              examples:
+                unauthenticated:
+                  value:
+                    code: 31001
+                    message: Sign-in required.
+                    data: null
+        '403':
+          description: 沒有操作權限
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Error'
+                - properties:
+                    code:
+                      enum:
+                      - 31002
+              examples:
+                forbidden:
+                  value:
+                    code: 31002
+                    message: Permission denied.
+                    data: null
+        '500':
+          description: 服務異常
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Error'
+                - properties:
+                    code:
+                      enum:
+                      - 31999
+              examples:
+                internal:
+                  value:
+                    code: 31999
+                    message: An unexpected error occurred.
+                    data: null
+        '409':
+          description: 資料衝突
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Error'
+                - properties:
+                    code:
+                      enum:
+                      - 31004
+              examples:
+                duplicate:
+                  value:
+                    code: 31004
+                    message: Application ID already exists.
+                    data: null
+  /api/admin-app/v1/update:
+    post:
+      operationId: update
+      summary: 更新應用完整表單
+      description: 須經公司 SSO；具體 Gateway 憑證交換方式待公司確認。
+      x-required-permission:
+      - APP_READ
+      - APP_WRITE
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateRequest'
+            example:
+              appId: knowledge
+              appName: Knowledge Hub
+              iconUrl: https://apps.example.com/icons/default.svg
+              entryUrl: https://apps.example.com/knowledge
+              minBridgeVersion: 1.0.0
+              requiredCapabilities: *id001
+              expectedRevision: 2
+      responses:
+        '200':
+          description: 成功或業務規則拒絕；必須先判斷 code
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/AppResponse'
+                - allOf:
+                  - $ref: '#/components/schemas/Error'
+                  - properties:
+                      code:
+                        enum:
+                        - 31006
+                        - 31008
+                        - 31009
+              examples:
+                success:
+                  value:
+                    code: 0
+                    message: success
+                    data:
+                      appId: knowledge
+                      appName: Knowledge Hub
+                      iconUrl: https://apps.example.com/icons/default.svg
+                      entryUrl: https://apps.example.com/knowledge
+                      minBridgeVersion: 1.0.0
+                      requiredCapabilities: *id001
+                      status: PUBLISHED
+                      revision: 3
+                      hasApprovedAudience: true
+                      updatedAt: '2026-12-27T07:00:03Z'
+                url:
+                  value:
+                    code: 31006
+                    message: URL origin is not approved.
+                    data: null
+                published:
+                  value:
+                    code: 31008
+                    message: Unpublish the application before changing protected configuration.
+                    data: null
+                capability:
+                  value:
+                    code: 31009
+                    message: Unsupported capability.
+                    data: null
+        '400':
+          description: 請求格式不符
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Error'
+                - properties:
+                    code:
+                      enum:
+                      - 31000
+              examples:
+                malformed:
+                  value:
+                    code: 31000
+                    message: Invalid request parameters.
+                    data: null
+        '401':
+          description: 尚未通過公司 SSO
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Error'
+                - properties:
+                    code:
+                      enum:
+                      - 31001
+              examples:
+                unauthenticated:
+                  value:
+                    code: 31001
+                    message: Sign-in required.
+                    data: null
+        '403':
+          description: 沒有操作權限
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Error'
+                - properties:
+                    code:
+                      enum:
+                      - 31002
+              examples:
+                forbidden:
+                  value:
+                    code: 31002
+                    message: Permission denied.
+                    data: null
+        '500':
+          description: 服務異常
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Error'
+                - properties:
+                    code:
+                      enum:
+                      - 31999
+              examples:
+                internal:
+                  value:
+                    code: 31999
+                    message: An unexpected error occurred.
+                    data: null
+        '404':
+          description: 資源不存在
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Error'
+                - properties:
+                    code:
+                      enum:
+                      - 31003
+              examples:
+                notFound:
+                  value:
+                    code: 31003
+                    message: Application not found.
+                    data: null
+        '409':
+          description: 資料衝突
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Error'
+                - properties:
+                    code:
+                      enum:
+                      - 31005
+              examples:
+                stale:
+                  value:
+                    code: 31005
+                    message: Application changed. Reload and try again.
+                    data: null
+  /api/admin-app/v1/setStatus:
+    post:
+      operationId: setStatus
+      summary: 上架或下架
+      description: 須經公司 SSO；具體 Gateway 憑證交換方式待公司確認。 Only PUBLISHED (including same-state
+        requests) revalidates publication gates; DRAFT must remain possible when prior
+        policies are invalid.
+      x-required-permission:
+      - APP_READ
+      - APP_WRITE
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetStatusRequest'
+            example:
+              appId: knowledge
+              status: PUBLISHED
+              expectedRevision: 1
+      responses:
+        '200':
+          description: 成功或業務規則拒絕；必須先判斷 code
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/AppResponse'
+                - allOf:
+                  - $ref: '#/components/schemas/Error'
+                  - properties:
+                      code:
+                        enum:
+                        - 31007
+                        - 31006
+                        - 31009
+              examples:
+                success:
+                  value:
+                    code: 0
+                    message: success
+                    data:
+                      appId: knowledge
+                      appName: 企業知識庫
+                      iconUrl: https://apps.example.com/icons/default.svg
+                      entryUrl: https://apps.example.com/knowledge
+                      minBridgeVersion: 1.0.0
+                      requiredCapabilities: *id001
+                      status: PUBLISHED
+                      revision: 2
+                      hasApprovedAudience: true
+                      updatedAt: '2026-12-27T07:00:02Z'
+                audience:
+                  value:
+                    code: 31007
+                    message: No approved audience configured.
+                    data: null
+                url:
+                  value:
+                    code: 31006
+                    message: URL origin is not approved.
+                    data: null
+                capability:
+                  value:
+                    code: 31009
+                    message: Unsupported capability.
+                    data: null
+        '400':
+          description: 請求格式不符
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Error'
+                - properties:
+                    code:
+                      enum:
+                      - 31000
+              examples:
+                malformed:
+                  value:
+                    code: 31000
+                    message: Invalid request parameters.
+                    data: null
+        '401':
+          description: 尚未通過公司 SSO
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Error'
+                - properties:
+                    code:
+                      enum:
+                      - 31001
+              examples:
+                unauthenticated:
+                  value:
+                    code: 31001
+                    message: Sign-in required.
+                    data: null
+        '403':
+          description: 沒有操作權限
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Error'
+                - properties:
+                    code:
+                      enum:
+                      - 31002
+              examples:
+                forbidden:
+                  value:
+                    code: 31002
+                    message: Permission denied.
+                    data: null
+        '500':
+          description: 服務異常
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Error'
+                - properties:
+                    code:
+                      enum:
+                      - 31999
+              examples:
+                internal:
+                  value:
+                    code: 31999
+                    message: An unexpected error occurred.
+                    data: null
+        '404':
+          description: 資源不存在
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Error'
+                - properties:
+                    code:
+                      enum:
+                      - 31003
+              examples:
+                notFound:
+                  value:
+                    code: 31003
+                    message: Application not found.
+                    data: null
+        '409':
+          description: 資料衝突
+          content:
+            application/json:
+              schema:
+                allOf:
+                - $ref: '#/components/schemas/Error'
+                - properties:
+                    code:
+                      enum:
+                      - 31005
+              examples:
+                stale:
+                  value:
+                    code: 31005
+                    message: Application changed. Reload and try again.
+                    data: null
+components:
+  schemas:
+    EmptyRequest:
+      type: object
+      properties: {}
+      required: []
+      additionalProperties: false
+    Context:
+      type: object
+      properties:
+        userId:
+          type: string
+          minLength: 1
+          maxLength: 128
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 100
+        permissions:
+          type: array
+          items:
+            type: string
+            enum:
+            - APP_READ
+            - APP_WRITE
+          uniqueItems: true
+          minItems: 1
+          contains:
+            const: APP_READ
+        capabilityOptions:
+          type: array
+          items:
+            type: object
+            properties:
+              value:
+                type: string
+                pattern: ^[a-z][a-z0-9.-]{0,63}$
+              label:
+                type: string
+                minLength: 1
+                maxLength: 100
+            required:
+            - value
+            - label
+            additionalProperties: true
+          description: Values are unique by value; backend ensures this.
+        defaultIconUrl: &id002
+          type: string
+          format: uri
+          pattern: ^https://
+          maxLength: 2048
+      required:
+      - userId
+      - displayName
+      - permissions
+      - capabilityOptions
+      - defaultIconUrl
+      additionalProperties: true
+    App:
+      type: object
+      properties:
+        appId: &id004
+          type: string
+          pattern: ^[a-z][a-z0-9-]{0,63}$
+        appName: &id005
+          type: string
+          minLength: 1
+          maxLength: 100
+          pattern: \S
+        iconUrl: *id002
+        entryUrl: *id002
+        minBridgeVersion: &id006
+          type: string
+          pattern: ^(0|[1-9][0-9]{0,8})[.](0|[1-9][0-9]{0,8})[.](0|[1-9][0-9]{0,8})$
+        requiredCapabilities: &id007
+          type: array
+          items:
+            type: string
+            pattern: ^[a-z][a-z0-9.-]{0,63}$
+          uniqueItems: true
+          maxItems: 32
+        status: &id003
+          type: string
+          enum:
+          - DRAFT
+          - PUBLISHED
+        revision: &id008
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        hasApprovedAudience:
+          type: boolean
+        updatedAt:
+          type: string
+          format: date-time
+          pattern: Z$
+      required:
+      - appId
+      - appName
+      - iconUrl
+      - entryUrl
+      - minBridgeVersion
+      - requiredCapabilities
+      - status
+      - revision
+      - hasApprovedAudience
+      - updatedAt
+      additionalProperties: true
+    ListRequest:
+      type: object
+      properties:
+        keyword:
+          type: string
+          maxLength: 100
+        status: *id003
+        page:
+          type: integer
+          minimum: 1
+          maximum: 1000000
+          default: 1
+        pageSize:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+      required: []
+      additionalProperties: false
+    ListData:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/App'
+          maxItems: 100
+        total:
+          type: integer
+          minimum: 0
+        page:
+          type: integer
+          minimum: 1
+        pageSize:
+          type: integer
+          minimum: 1
+          maximum: 100
+      required:
+      - items
+      - total
+      - page
+      - pageSize
+      additionalProperties: true
+    DetailRequest:
+      type: object
+      properties:
+        appId: *id004
+      required:
+      - appId
+      additionalProperties: false
+    CreateRequest:
+      type: object
+      properties:
+        appId: *id004
+        appName: *id005
+        iconUrl: *id002
+        entryUrl: *id002
+        minBridgeVersion: *id006
+        requiredCapabilities: *id007
+      required:
+      - appId
+      - appName
+      - entryUrl
+      - minBridgeVersion
+      - requiredCapabilities
+      additionalProperties: false
+    UpdateRequest:
+      type: object
+      properties:
+        appId: *id004
+        appName: *id005
+        iconUrl: *id002
+        entryUrl: *id002
+        minBridgeVersion: *id006
+        requiredCapabilities: *id007
+        expectedRevision: *id008
+      required:
+      - appId
+      - appName
+      - iconUrl
+      - entryUrl
+      - minBridgeVersion
+      - requiredCapabilities
+      - expectedRevision
+      additionalProperties: false
+    SetStatusRequest:
+      type: object
+      properties:
+        appId: *id004
+        status: *id003
+        expectedRevision: *id008
+      required:
+      - appId
+      - status
+      - expectedRevision
+      additionalProperties: false
+    Error:
+      type: object
+      properties:
+        code:
+          type: integer
+          minimum: 1
+        message:
+          type: string
+          minLength: 1
+        data:
+          type: 'null'
+      required:
+      - code
+      - message
+      - data
+      additionalProperties: true
+    ContextResponse:
+      type: object
+      properties:
+        code:
+          type: integer
+          const: 0
+        message:
+          type: string
+          const: success
+        data:
+          $ref: '#/components/schemas/Context'
+      required:
+      - code
+      - message
+      - data
+      additionalProperties: true
+    ListResponse:
+      type: object
+      properties:
+        code:
+          type: integer
+          const: 0
+        message:
+          type: string
+          const: success
+        data:
+          $ref: '#/components/schemas/ListData'
+      required:
+      - code
+      - message
+      - data
+      additionalProperties: true
+    AppResponse:
+      type: object
+      properties:
+        code:
+          type: integer
+          const: 0
+        message:
+          type: string
+          const: success
+        data:
+          $ref: '#/components/schemas/App'
+      required:
+      - code
+      - message
+      - data
+      additionalProperties: true
