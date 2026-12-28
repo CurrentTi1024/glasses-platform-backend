@@ -1,4 +1,6 @@
-# 八張 PostgreSQL 核心業務表
+# 八張 PostgreSQL 核心業務表（001 現行實作）
+
+2026-12-28 更新方向：[登入四表與切換影響](native-login.md)。本頁對應實際 001 DDL；未執行新 migration 前不以未實作的目標 schema 取代本頁。
 
 Schema：`glasses`。SQL 以 [001_init.sql](../../migrations/001_init.sql) 為機器可執行來源。所有時間均 timestamptz；API 仍 camelCase，PG 使用 snake_case。表之間不存在對公司員工/部門主檔外鍵。
 

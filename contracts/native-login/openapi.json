@@ -1,0 +1,1497 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "tGlasses-Go Native Login v0.2 candidate",
+    "version": "0.2.0-draft",
+    "description": "Design-only five-route login overlay; v0.1 runtime is unchanged; company SSO and team integration gates pending."
+  },
+  "servers": [
+    {
+      "url": "https://platform.example.com"
+    }
+  ],
+  "paths": {
+    "/api/config/v1/bootstrap": {
+      "post": {
+        "operationId": "bootstrap",
+        "description": "Public initialization. No personal settings.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BootstrapRequest"
+              },
+              "example": {
+                "osType": "IOS",
+                "appVersion": "1.0.0",
+                "buildNumber": 100
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "error": {
+                    "value": {
+                      "code": 400,
+                      "message": "Invalid request.",
+                      "data": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "error": {
+                    "value": {
+                      "code": 401,
+                      "message": "Authentication required.",
+                      "data": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "error": {
+                    "value": {
+                      "code": 403,
+                      "message": "Forbidden.",
+                      "data": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "error": {
+                    "value": {
+                      "code": 429,
+                      "message": "Too many requests.",
+                      "data": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "error": {
+                    "value": {
+                      "code": 503,
+                      "message": "Service unavailable.",
+                      "data": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Business envelope; code=0 only success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "const": 0
+                        },
+                        "message": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 512
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/BootstrapData"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "data"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "const": 11001
+                        },
+                        "message": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 512
+                        },
+                        "data": {
+                          "type": "null"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "data"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "const": 11002
+                        },
+                        "message": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 512
+                        },
+                        "data": {
+                          "type": "null"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "data"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                },
+                "examples": {
+                  "success": {
+                    "value": {
+                      "code": 0,
+                      "message": "success",
+                      "data": {
+                        "version": {
+                          "latestVersion": "1.2.0",
+                          "updateType": "REQUIRED",
+                          "updateMessage": "請透過 MDM 更新 APP"
+                        },
+                        "maintenance": {
+                          "enabled": false,
+                          "message": null
+                        }
+                      }
+                    }
+                  },
+                  "code11001": {
+                    "value": {
+                      "code": 11001,
+                      "message": "Configuration unavailable.",
+                      "data": null
+                    }
+                  },
+                  "code11002": {
+                    "value": {
+                      "code": 11002,
+                      "message": "Invalid version.",
+                      "data": null
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/v1/exchange": {
+      "post": {
+        "operationId": "exchange",
+        "description": "Candidate Platform exchange; nonce is required when OIDC used, actual company SSO pending.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExchangeRequest"
+              },
+              "example": {
+                "authCode": "DEMO_AUTH_CODE",
+                "codeVerifier": "mYtpjRHj7BUaq5sPL8Af3ve9Lk-QRHqjCIhWR-8A6rE",
+                "nonce": "DEMO_LOGIN_NONCE"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "error": {
+                    "value": {
+                      "code": 400,
+                      "message": "Invalid request.",
+                      "data": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "error": {
+                    "value": {
+                      "code": 401,
+                      "message": "Authentication required.",
+                      "data": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "error": {
+                    "value": {
+                      "code": 403,
+                      "message": "Forbidden.",
+                      "data": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "error": {
+                    "value": {
+                      "code": 429,
+                      "message": "Too many requests.",
+                      "data": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "error": {
+                    "value": {
+                      "code": 503,
+                      "message": "Service unavailable.",
+                      "data": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Business envelope; code=0 only success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "const": 0
+                        },
+                        "message": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 512
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/TokenData"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "data"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "const": 10001
+                        },
+                        "message": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 512
+                        },
+                        "data": {
+                          "type": "null"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "data"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "const": 10003
+                        },
+                        "message": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 512
+                        },
+                        "data": {
+                          "type": "null"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "data"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "const": 11003
+                        },
+                        "message": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 512
+                        },
+                        "data": {
+                          "type": "null"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "data"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                },
+                "examples": {
+                  "success": {
+                    "value": {
+                      "code": 0,
+                      "message": "success",
+                      "data": {
+                        "accessToken": "DEMO_PLATFORM_ACCESS_TOKEN",
+                        "refreshToken": "DEMO_OPAQUE_REFRESH_TOKEN",
+                        "tokenType": "Bearer",
+                        "expiresIn": 1800,
+                        "refreshExpiresIn": 604800
+                      }
+                    }
+                  },
+                  "code10001": {
+                    "value": {
+                      "code": 10001,
+                      "message": "Invalid or used authorization code.",
+                      "data": null
+                    }
+                  },
+                  "code10003": {
+                    "value": {
+                      "code": 10003,
+                      "message": "Account disabled.",
+                      "data": null
+                    }
+                  },
+                  "code11003": {
+                    "value": {
+                      "code": 11003,
+                      "message": "Version or maintenance restriction.",
+                      "data": null
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "X-App-OS",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "IOS",
+                "ANDROID"
+              ]
+            }
+          },
+          {
+            "name": "X-App-Build",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          }
+        ]
+      }
+    },
+    "/api/auth/v1/refresh": {
+      "post": {
+        "operationId": "refresh",
+        "description": "Rotate current refresh atomically. Do not retry automatically.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefreshRequest"
+              },
+              "example": {
+                "refreshToken": "DEMO_OPAQUE_REFRESH_TOKEN"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "error": {
+                    "value": {
+                      "code": 400,
+                      "message": "Invalid request.",
+                      "data": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "error": {
+                    "value": {
+                      "code": 401,
+                      "message": "Authentication required.",
+                      "data": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "error": {
+                    "value": {
+                      "code": 403,
+                      "message": "Forbidden.",
+                      "data": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "error": {
+                    "value": {
+                      "code": 429,
+                      "message": "Too many requests.",
+                      "data": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "error": {
+                    "value": {
+                      "code": 503,
+                      "message": "Service unavailable.",
+                      "data": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Business envelope; code=0 only success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "const": 0
+                        },
+                        "message": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 512
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/TokenData"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "data"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "const": 10002
+                        },
+                        "message": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 512
+                        },
+                        "data": {
+                          "type": "null"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "data"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "const": 10003
+                        },
+                        "message": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 512
+                        },
+                        "data": {
+                          "type": "null"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "data"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "const": 11003
+                        },
+                        "message": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 512
+                        },
+                        "data": {
+                          "type": "null"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "data"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                },
+                "examples": {
+                  "success": {
+                    "value": {
+                      "code": 0,
+                      "message": "success",
+                      "data": {
+                        "accessToken": "DEMO_PLATFORM_ACCESS_TOKEN",
+                        "refreshToken": "DEMO_OPAQUE_REFRESH_TOKEN",
+                        "tokenType": "Bearer",
+                        "expiresIn": 1800,
+                        "refreshExpiresIn": 604800
+                      }
+                    }
+                  },
+                  "code10002": {
+                    "value": {
+                      "code": 10002,
+                      "message": "Refresh token invalid or revoked.",
+                      "data": null
+                    }
+                  },
+                  "code10003": {
+                    "value": {
+                      "code": 10003,
+                      "message": "Account disabled.",
+                      "data": null
+                    }
+                  },
+                  "code11003": {
+                    "value": {
+                      "code": 11003,
+                      "message": "Version or maintenance restriction.",
+                      "data": null
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "X-App-OS",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "IOS",
+                "ANDROID"
+              ]
+            }
+          },
+          {
+            "name": "X-App-Build",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          }
+        ]
+      }
+    },
+    "/api/user/v1/profile": {
+      "post": {
+        "operationId": "profile",
+        "description": "Only current authenticated subject.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileRequest"
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "error": {
+                    "value": {
+                      "code": 400,
+                      "message": "Invalid request.",
+                      "data": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "error": {
+                    "value": {
+                      "code": 401,
+                      "message": "Authentication required.",
+                      "data": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "error": {
+                    "value": {
+                      "code": 403,
+                      "message": "Forbidden.",
+                      "data": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "error": {
+                    "value": {
+                      "code": 429,
+                      "message": "Too many requests.",
+                      "data": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "error": {
+                    "value": {
+                      "code": 503,
+                      "message": "Service unavailable.",
+                      "data": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Business envelope; code=0 only success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "const": 0
+                        },
+                        "message": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 512
+                        },
+                        "data": {
+                          "$ref": "#/components/schemas/ProfileData"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "data"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "const": 10003
+                        },
+                        "message": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 512
+                        },
+                        "data": {
+                          "type": "null"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "data"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "const": 11003
+                        },
+                        "message": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 512
+                        },
+                        "data": {
+                          "type": "null"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "data"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                },
+                "examples": {
+                  "success": {
+                    "value": {
+                      "code": 0,
+                      "message": "success",
+                      "data": {
+                        "userId": "10001",
+                        "employeeId": "EMP-DEMO-001",
+                        "displayName": "測試員工",
+                        "email": null,
+                        "departmentId": "DEPT-DEMO",
+                        "departmentName": "測試部門",
+                        "site": null
+                      }
+                    }
+                  },
+                  "code10003": {
+                    "value": {
+                      "code": 10003,
+                      "message": "Account disabled.",
+                      "data": null
+                    }
+                  },
+                  "code11003": {
+                    "value": {
+                      "code": 11003,
+                      "message": "Version or maintenance restriction.",
+                      "data": null
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "X-App-OS",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "IOS",
+                "ANDROID"
+              ]
+            }
+          },
+          {
+            "name": "X-App-Build",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          }
+        ]
+      }
+    },
+    "/api/auth/v1/logout": {
+      "post": {
+        "operationId": "logout",
+        "description": "Idempotent current-session revocation. Always allow during maintenance and update.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefreshRequest"
+              },
+              "example": {
+                "refreshToken": "DEMO_OPAQUE_REFRESH_TOKEN"
+              }
+            }
+          }
+        },
+        "responses": {
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "error": {
+                    "value": {
+                      "code": 400,
+                      "message": "Invalid request.",
+                      "data": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "error": {
+                    "value": {
+                      "code": 401,
+                      "message": "Authentication required.",
+                      "data": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "error": {
+                    "value": {
+                      "code": 403,
+                      "message": "Forbidden.",
+                      "data": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "error": {
+                    "value": {
+                      "code": 429,
+                      "message": "Too many requests.",
+                      "data": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                },
+                "examples": {
+                  "error": {
+                    "value": {
+                      "code": 503,
+                      "message": "Service unavailable.",
+                      "data": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Business envelope; code=0 only success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "code": {
+                          "const": 0
+                        },
+                        "message": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 512
+                        },
+                        "data": {
+                          "type": "null"
+                        }
+                      },
+                      "required": [
+                        "code",
+                        "message",
+                        "data"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                },
+                "examples": {
+                  "success": {
+                    "value": {
+                      "code": 0,
+                      "message": "success",
+                      "data": null
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "schemas": {
+      "BootstrapRequest": {
+        "type": "object",
+        "properties": {
+          "osType": {
+            "type": "string",
+            "enum": [
+              "IOS",
+              "ANDROID"
+            ]
+          },
+          "appVersion": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
+          },
+          "buildNumber": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "osType",
+          "appVersion",
+          "buildNumber"
+        ],
+        "additionalProperties": false
+      },
+      "BootstrapData": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "object",
+            "properties": {
+              "latestVersion": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 32
+              },
+              "updateType": {
+                "type": "string",
+                "enum": [
+                  "NONE",
+                  "OPTIONAL",
+                  "REQUIRED"
+                ]
+              },
+              "updateMessage": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 512
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "latestVersion",
+              "updateType",
+              "updateMessage"
+            ],
+            "additionalProperties": false
+          },
+          "maintenance": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "message": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 512
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "enabled",
+              "message"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "version",
+          "maintenance"
+        ],
+        "additionalProperties": false
+      },
+      "ExchangeRequest": {
+        "type": "object",
+        "properties": {
+          "authCode": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "codeVerifier": {
+            "type": "string",
+            "minLength": 43,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9._~-]{43,128}$"
+          },
+          "nonce": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          }
+        },
+        "required": [
+          "authCode",
+          "codeVerifier"
+        ],
+        "additionalProperties": false
+      },
+      "RefreshRequest": {
+        "type": "object",
+        "properties": {
+          "refreshToken": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          }
+        },
+        "required": [
+          "refreshToken"
+        ],
+        "additionalProperties": false
+      },
+      "ProfileRequest": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "TokenData": {
+        "type": "object",
+        "properties": {
+          "accessToken": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8192
+          },
+          "refreshToken": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "tokenType": {
+            "const": "Bearer"
+          },
+          "expiresIn": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 86400
+          },
+          "refreshExpiresIn": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 31536000
+          }
+        },
+        "required": [
+          "accessToken",
+          "refreshToken",
+          "tokenType",
+          "expiresIn",
+          "refreshExpiresIn"
+        ],
+        "additionalProperties": false
+      },
+      "ProfileData": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 19,
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "employeeId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
+          },
+          "displayName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "departmentId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "departmentName": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "site": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "userId",
+          "employeeId",
+          "displayName",
+          "email",
+          "departmentId",
+          "departmentName",
+          "site"
+        ],
+        "additionalProperties": false
+      },
+      "ErrorEnvelope": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "integer",
+            "not": {
+              "const": 0
+            }
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "data": {
+            "type": "null"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "data"
+        ],
+        "additionalProperties": false
+      }
+    }
+  }
+}

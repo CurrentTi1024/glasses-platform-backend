@@ -7,7 +7,8 @@ SSO、平台前後端、物件儲存是三個權責邊界；本設計不把本�
 
 | 文件 | 內容 |
 |---|---|
-| [tables.md](tables.md) | 八張 PostgreSQL 業務表：欄位、型別、關聯、約束、索引 |
+| [tables.md](tables.md) | 當前 001 八張 PostgreSQL 業務表：欄位、型別、關聯、約束、索引 |
+| [native-login.md](native-login.md) | 最新登入／初始化 v0.2 四表設計、ERD、ID、refresh rotation、遷移影響；候選未進版 |
 | [identity-and-permissions.md](identity-and-permissions.md) | 公司 SSO 身分欄位、部門授權、管理員與 Native 權限 |
 | [storage.md](storage.md) | MinIO 圖示上傳、PG 指標更新、清理與錯誤 |
 | [001_init.sql](../../migrations/001_init.sql) | PostgreSQL canonical DDL；Python 以 Alembic `upgrade head` 進版（[revision](../../migrations/versions/001_initial_schema.py)） |
@@ -83,3 +84,7 @@ flowchart LR
 ## PostgreSQL 實際驗證（2026-12-27）
 
 在隔離本機 PostgreSQL 17.12 新資料庫執行 001_init.sql，COMMIT 成功；information_schema 核對八張業務表。verify_001.sql 真實驗證 PK/unique/FK、上架必須有 icon、revision CAS、部門規則、設備唯一 SN/綁定、數值版本順序、audit JSON、共用配置等約束，測試資料於 ROLLBACK 後不保留。此測試不涵蓋公司 SSO、MinIO 或生產負載。
+
+## 2026-12-28 登入／初始化目標設計
+
+最新 [Native 登入五接口](../../contracts/native-login/Glasses_Native_Login_API_v0.2.md) 與 [四表 ERD](native-login.md) 是候選方案。其 users/auth_sessions/app_versions/system_configs 並非目前 001 真實八表；舊 app_version_policies 等遷移以新設計的影響說明為準，不增加重複的版本與全域配置表。待確認企業 SSO 真實換證及續期模式，才決定是否建立自管 Session。

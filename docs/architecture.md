@@ -34,7 +34,8 @@ flowchart LR
 
 ## 唯一契約
 
-- `contracts/openapi.yaml`、`contracts/realtime.yaml`、`contracts/Glasses_Native_API_v0.1.md`：原始 Native–Platform v0.1，保留原檔與版本，此倉是唯一權威來源。
+- `contracts/openapi.yaml`、`contracts/realtime.yaml`、`contracts/Glasses_Native_API_v0.1.md`：現有 Native–Platform v0.1 實作基線。
+- 12/28 [登入／初始化 v0.2 候選](../contracts/native-login/Glasses_Native_Login_API_v0.2.md) 與 [OpenAPI](../contracts/native-login/openapi.json) 為下一版登入專屬契約；[資料表與 ERD](database/native-login.md)。待真實 SSO 與 Mobile/Backend 聯調後統一切換，不平行維護兩套正式接口。
 - 管理 API：`contracts/admin/openapi.yaml`、原始 MD/Mock，是前後端共同契約，七支已完成本機 Development 實作。
 - Bridge、知識庫業務 API、Web launchTicket 的兌換方式：另行共同確認，未定案不擅自新增或複製契約。
 - 需要共享 JS Bridge client 時，先確認 Bridge 契約及實際共用需求，再考慮獨立版本化套件；首期不新開倉、不先抽象多餘 SDK。
@@ -78,3 +79,7 @@ sequenceDiagram
 10. 機密不進 Git；明確分辨本機 mock、CI、真實環境驗收。
 
 後端採 Python 3.12 / FastAPI + SQLAlchemy AsyncEngine / asyncpg + Alembic。圖示用私有 MinIO；部署資料庫 migration 由獨立進版命令處理。
+
+## 下一版 Native 登入流程（2026-12-28 Review 候選）
+
+Bootstrap（公開、版本與維護）→ 公司 SSO / PKCE → Exchange → Profile → 各業務 API；憑證到期 Refresh，Logout 撤銷當前 Session。管理 Web 仍由公司核准 Gateway/SSO。舊流程 01→05→04 是現有 fixture 基線，不代表新版契約仍要求獨立 05。只有公司 SSO 能力確認後才決定是否自管 Token、Session；相關程式和 migration 尚未改動。

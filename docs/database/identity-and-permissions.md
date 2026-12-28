@@ -20,3 +20,7 @@ ALL 指明確核准的已驗證員工，而非匿名；沒有規則拒絕。GROU
 Native v0.1 已定義 catalog 查可用應用、mine 查個人已加入且可用、launch 再驗權。用戶移除 app 只刪 user_apps 關聯。
 管理權限與應用使用（audience）不同；Admin 可管理但不自動獲業務使用資格。
 業務 WebView 票據兌換與即時撤權仍需真實協議，不能聲稱可強制關閉離線畫面。
+
+## Native 登入 v0.2 目標（與管理 Web SSO 區分）
+
+已審查的 [Native 登入候選契約](../../contracts/native-login/Glasses_Native_Login_API_v0.2.md) 新增 Platform 內部 users.id、公司 employee_id／單 issuer 的 sso_subject、department_id／department_name；部門 ID 仍是使用者授權鍵，顯示名稱不參與判斷。公司 SSO token 交換、驗證與撤銷方式尚待 IAM 確認。若由 Platform 自管 Session，遵守 [登入四表方案](native-login.md) 的 rotation/replay 以及即時撤權要求；若公司已提供合規能力則不重複建立自管 token。既有管理前端可信 Gateway/SSO 和 Admin v0.2 授權不改。

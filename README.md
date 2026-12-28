@@ -39,3 +39,7 @@ GLASSES_ALLOW_DEVELOPMENT_SMOKE=true python -m unittest discover -s tests -p 'te
 只指向 disposable loopback PG + MinIO；測試自行建立/刪除獨立 PG database 和 bucket。另有 [pg_icon_smoke.py](tests/pg_icon_smoke.py) 驗證 signed URL 實際下載、兩程序 CAS、授權與重啟、操作稽核；執行前需新空白測試資料庫先 Alembic upgrade。實測與限制 [storage-verification.md](tests/storage-verification.md)。
 
 正式 SSO 信任來源、CSRF、企業 MinIO 權限、K8s部署、備份、完整正式票據兌換，以及設備/設定等其餘 API 尚未實作。本階段不聲稱可直接對外上線。
+
+## Native 登入／初始化 v0.2（12/28 Review）
+
+候選 [五接口](contracts/native-login/Glasses_Native_Login_API_v0.2.md)、[OpenAPI](contracts/native-login/openapi.json) 與 [四表/ERD](docs/database/native-login.md)。現行 v0.1 fixture、001 migration 仍可運行；本輪只有文件設計，公司 SSO 與新版 runtime 尚待驗證。
